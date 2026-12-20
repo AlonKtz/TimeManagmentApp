@@ -46,6 +46,26 @@ export const ISRAELI_HOLIDAYS = {
   '2026-09-29': { type: 'cholhamoed', note: 'חול המועד סוכות' },
   '2026-09-30': { type: 'cholhamoed', note: 'חול המועד סוכות' },
   '2026-10-01': { type: 'erev',       note: 'ערב שמחת תורה (הושענא רבה)' },
+
+  // 2027 dates: Israel Civil Service Commission calendar (gov.il/he/pages/calendar_2027).
+  // Keep Fri/Sat out of the built-in work calendar; weekends already have no target.
+  '2027-04-21': { type: 'erev',       note: 'ערב פסח' },
+  '2027-04-22': { type: 'chag',       note: 'פסח — חג ראשון' },
+  '2027-04-25': { type: 'cholhamoed', note: 'חול המועד פסח' },
+  '2027-04-26': { type: 'cholhamoed', note: 'חול המועד פסח' },
+  '2027-04-27': { type: 'erev',       note: 'ערב שביעי של פסח' },
+  '2027-04-28': { type: 'chag',       note: 'שביעי של פסח' },
+  '2027-05-11': { type: 'memorial',   note: 'יום הזיכרון (ערב יום העצמאות)' },
+  '2027-05-12': { type: 'chag',       note: 'יום העצמאות' },
+  '2027-06-10': { type: 'erev',       note: 'ערב שבועות' },
+  '2027-10-03': { type: 'chag',       note: 'ראש השנה תשפ"ח — חג שני' },
+  '2027-10-10': { type: 'erev',       note: 'ערב יום כיפור' },
+  '2027-10-11': { type: 'chag',       note: 'יום כיפור' },
+  '2027-10-17': { type: 'cholhamoed', note: 'חול המועד סוכות' },
+  '2027-10-18': { type: 'cholhamoed', note: 'חול המועד סוכות' },
+  '2027-10-19': { type: 'cholhamoed', note: 'חול המועד סוכות' },
+  '2027-10-20': { type: 'cholhamoed', note: 'חול המועד סוכות' },
+  '2027-10-21': { type: 'cholhamoed', note: 'חול המועד סוכות' },
 };
 
 export const DEFAULT_SETTINGS = {
