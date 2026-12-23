@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { HEB_MONTHS } from '../constants';
 import { ymd, parseYmd } from '../utils/date';
-import { LEAVE_TYPES } from '../utils/business';
+import { LEAVE_TYPES, getHolidayInfo } from '../utils/business';
+import { expandLeaveRange } from '../utils/leaveRange';
+import ConfirmDialog, { UndoToast } from './ConfirmDialog';
 import {
   IPlus, ITrash, IChevronL, IChevronR, IPalmtree,
 } from './icons';
@@ -9,11 +11,14 @@ import {
 const HEB_WEEKDAYS = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 const SHORT_MONTHS = ['ינו׳','פבר׳','מרץ','אפר׳','מאי','יוני','יולי','אוג׳','ספט׳','אוק׳','נוב׳','דצמ׳'];
 
-const KIND_ORDER = ['vacation', 'sick', 'reserve'];
+const KIND_ORDER = ['vacation', 'sick', 'reserve', 'holiday'];
 
-export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent }) {
+export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent, settings }) {
   const [monthOffset, setMonthOffset] = useState(0);
   const [date, setDate]               = useState(ymd(new Date()));
+  const [endDate, setEndDate]         = useState('');
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [undoLeave, setUndoLeave]     = useState(null);
   const [kind, setKind]               = useState('vacation');
   const [flash, setFlash]             = useState('');
 
@@ -33,6 +38,12 @@ export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent }) {
   const yearLeave = userLeave.filter((l) => parseYmd(l.date).getFullYear() === now.getFullYear());
   const countByKind = (k) => yearLeave.filter((l) => l.kind === k).length;
 
+  const monthHolidays = settings
+    ? Array.from({ length: new Date(viewYear, viewMonth + 1, 0).getDate() }, (_, i) => new Date(viewYear, viewMonth, i + 1))
+        .map((d) => ({ date: ymd(d), day: d, info: getHolidayInfo(d, settings) }))
+        .filter((h) => h.info)
+    : [];
+
   const monthLeave = userLeave
     .filter((l) => {
       const dt = parseYmd(l.date);
@@ -40,24 +51,39 @@ export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent }) {
     })
     .sort((a, b) => a.date.localeCompare(b.date));
 
+  const rangePreview = expandLeaveRange(date, endDate || date, userLeave.map((l) => l.date));
+
   const addLeave = (e) => {
     e.preventDefault();
     if (!date) { alert('בחר תאריך'); return; }
-    if (userLeave.some((l) => l.date === date)) {
-      alert('כבר קיימת היעדרות בתאריך זה. מחק אותה קודם כדי לשנות סוג.');
+    const { days, conflicts, error } = rangePreview;
+    if (error === 'end-before-start') { alert('תאריך הסיום לפני תאריך ההתחלה'); return; }
+    if (!days.length) {
+      alert(conflicts.length
+        ? 'כל הימים בטווח כבר רשומים כהיעדרות.'
+        : 'אין ימי עבודה בטווח שנבחר (סופי שבוע מדולגים).');
       return;
     }
-    setDaysOff({ ...daysOff, [userId]: [...userLeave, { date, kind }] });
-    // Jump the month list to the added date so it's immediately visible
+    setDaysOff({ ...daysOff, [userId]: [...userLeave, ...days.map((d) => ({ date: d, kind }))] });
     const dt = parseYmd(date);
     setMonthOffset((dt.getFullYear() - now.getFullYear()) * 12 + (dt.getMonth() - now.getMonth()));
-    setFlash(`${LEAVE_TYPES[kind].label} נוסף/ה`);
-    setTimeout(() => setFlash(''), 2000);
+    setFlash(days.length === 1
+      ? `${LEAVE_TYPES[kind].label} נוסף/ה`
+      : `${days.length} ימי ${LEAVE_TYPES[kind].label} נוספו` +
+        (conflicts.length ? ` (${conflicts.length} קיימים דולגו)` : ''));
+    setTimeout(() => setFlash(''), 3000);
   };
 
-  const removeLeave = (d) => {
-    if (!confirm('למחוק היעדרות זו?')) return;
-    setDaysOff({ ...daysOff, [userId]: userLeave.filter((l) => l.date !== d) });
+  const removeLeave = (d) => setPendingDelete(d);
+
+  const confirmRemoveLeave = () => {
+    const removed = userLeave.find((l) => l.date === pendingDelete);
+    setDaysOff({ ...daysOff, [userId]: userLeave.filter((l) => l.date !== pendingDelete) });
+    setPendingDelete(null);
+    if (removed) {
+      setUndoLeave(removed);
+      setTimeout(() => setUndoLeave(null), 6000);
+    }
   };
 
   return (
@@ -123,8 +149,13 @@ export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent }) {
             </div>
             <div className="form-row2">
               <div className="field" style={{ flex: 1 }}>
-                <label className="field-label">תאריך</label>
+                <label className="field-label">מתאריך</label>
                 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+              </div>
+              <div className="field" style={{ flex: 1 }}>
+                <label className="field-label">עד תאריך (אופציונלי)</label>
+                <input type="date" value={endDate} min={date}
+                       onChange={(e) => setEndDate(e.target.value)} />
               </div>
               <div className="field" style={{ display: 'flex', alignItems: 'flex-end' }}>
                 <button type="submit" className="btn2 primary" style={{ width: '100%' }}>
@@ -132,6 +163,15 @@ export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent }) {
                 </button>
               </div>
             </div>
+            {endDate && endDate !== date && (
+              <div style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 10 }}>
+                {rangePreview.error
+                  ? 'טווח לא תקין'
+                  : `ייווצרו ${rangePreview.days.length} ימי היעדרות` +
+                    (rangePreview.skippedWeekend.length ? ` · ${rangePreview.skippedWeekend.length} ימי סופ״ש ידולגו` : '') +
+                    (rangePreview.conflicts.length ? ` · ${rangePreview.conflicts.length} כבר רשומים וידולגו` : '')}
+              </div>
+            )}
           </form>
         </div>
       </div>
@@ -195,7 +235,45 @@ export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent }) {
             })}
           </div>
         )}
+        {monthHolidays.length > 0 && (
+          <div style={{ marginTop: 16 }}>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>חגים בחודש זה</div>
+            {monthHolidays.map((h) => (
+              <div key={h.date} className="leave-row">
+                <div className="date">
+                  <div className="d num">{h.day.getDate()}</div>
+                  <div className="m">{SHORT_MONTHS[h.day.getMonth()]}</div>
+                </div>
+                <div className="info">
+                  <strong>{h.info.note}</strong>
+                  <span>יעד היום: {h.info.hours} ש׳ (במקום תקן רגיל)</span>
+                </div>
+                <span className="pill2 warning">חג</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
+
+      {pendingDelete && (
+        <ConfirmDialog
+          title="מחיקת היעדרות"
+          message="למחוק היעדרות זו? ניתן לבטל מיד אחרי המחיקה."
+          confirmLabel="מחיקה" danger
+          onConfirm={confirmRemoveLeave}
+          onCancel={() => setPendingDelete(null)}
+        />
+      )}
+      {undoLeave && (
+        <UndoToast
+          message="ההיעדרות נמחקה"
+          onUndo={() => {
+            setDaysOff({ ...daysOff, [userId]: [...userLeave, undoLeave] });
+            setUndoLeave(null);
+          }}
+          onDismiss={() => setUndoLeave(null)}
+        />
+      )}
     </div>
   );
 }
