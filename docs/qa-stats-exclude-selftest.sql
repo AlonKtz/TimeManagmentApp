@@ -1,0 +1,18 @@
+-- #32: exclude QA self-test accounts from qa_stats.
+--
+-- The daily registration self-test creates qa-selftest+<ts>@example.com
+-- users in production and cleans them up via qa_cleanup_selftest, but a
+-- stats read between creation and cleanup (or after a failed cleanup)
+-- counts them as real users.
+--
+-- Apply in the Supabase SQL editor: add a `selftest_users` field to the
+-- existing qa_stats() RPC return value, counting profiles whose email
+-- matches the self-test pattern, e.g.:
+--
+--   'selftest_users', (select count(*) from profiles
+--                      where email like 'qa-selftest+%@example.com')
+--
+-- The QA workflow already subtracts `selftest_users` from `total_users`
+-- when the field is present, and falls back to the raw count when it is
+-- not — so this can be applied independently of the workflow change.
+-- No data is modified by this snippet; it only changes what the RPC reports.
