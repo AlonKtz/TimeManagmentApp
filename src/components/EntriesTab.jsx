@@ -3,6 +3,9 @@ import { HEB_DAYS, HEB_MONTHS, DEFAULT_LOCATION } from '../constants';
 import { ymd, parseYmd, fmtHours, timeStrToHours } from '../utils/date';
 import { getPersonalRangeStats, isDayOffEntry, leaveKindOf, LEAVE_TYPES } from '../utils/business';
 import Time24Input from './Time24Input';
+import ConfirmDialog, { UndoToast } from './ConfirmDialog';
+import { duplicateWarning } from '../utils/entryGuards';
+import { rowsToEntries, parseCsv, IMPORT_TEMPLATE_CSV } from '../utils/importEntries';
 import {
   IHome, IOffice, IPencil, ITrash, IPlus, IChevronL, IChevronR, IDownload,
 } from './icons';
@@ -20,6 +23,10 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
   const [monthOffset, setMonthOffset] = useState(0);
   const [formOpen, setFormOpen]   = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [pendingDuplicate, setPendingDuplicate] = useState(null); // { warning, save }
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [undoEntry, setUndoEntry] = useState(null);
+  const [importPreview, setImportPreview] = useState(null); // { entries, errors, duplicates, fileName }
 
   const resetForm = () => {
     setDate(ymd(new Date()));
@@ -60,10 +67,17 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
       ? userEntries.map((x) => x.id === editingId ? newEntry : x)
       : [...userEntries, newEntry];
 
-    setEntries({ ...entries, [user.id]: next });
-    setFlash(editingId ? 'הרישום עודכן' : 'הרישום נוסף');
-    setTimeout(() => setFlash(''), 2000);
-    resetForm();
+    const save = () => {
+      setEntries({ ...entries, [user.id]: next });
+      setFlash(editingId ? 'הרישום עודכן' : 'הרישום נוסף');
+      setTimeout(() => setFlash(''), 2000);
+      resetForm();
+    };
+    // New entry on a day that already has one → explicit confirmation first.
+    // Editing an existing entry never warns.
+    const warning = editingId ? null : duplicateWarning(userEntries, date);
+    if (warning) { setPendingDuplicate({ warning, save }); return; }
+    save();
   };
 
   const editEntry = (entry) => {
@@ -80,11 +94,60 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const deleteEntry = (id) => {
-    if (!confirm('למחוק את הרישום?')) return;
+  const deleteEntry = (id) => setPendingDelete(id);
+
+  const confirmDeleteEntry = () => {
     const userEntries = entries[user.id] || [];
-    setEntries({ ...entries, [user.id]: userEntries.filter((x) => x.id !== id) });
-    if (editingId === id) resetForm();
+    const removed = userEntries.find((x) => x.id === pendingDelete);
+    setEntries({ ...entries, [user.id]: userEntries.filter((x) => x.id !== pendingDelete) });
+    if (editingId === pendingDelete) resetForm();
+    setPendingDelete(null);
+    if (removed) {
+      setUndoEntry(removed);
+      setTimeout(() => setUndoEntry(null), 6000);
+    }
+  };
+
+  // ── Bulk import (CSV / Excel) ──────────────────────────────────────────
+  const onImportFile = async (file) => {
+    if (!file) return;
+    try {
+      let rows;
+      if (/\.csv$/i.test(file.name)) {
+        rows = parseCsv(await file.text());
+      } else {
+        const ExcelJS = (await import('exceljs')).default;
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(await file.arrayBuffer());
+        const ws = wb.worksheets[0];
+        rows = [];
+        ws.eachRow({ includeEmpty: false }, (row) => {
+          rows.push(row.values.slice(1).map((v) => (v && typeof v === 'object' && 'result' in v ? v.result : v)));
+        });
+      }
+      const result = rowsToEntries(rows, entries[user.id] || []);
+      setImportPreview({ ...result, fileName: file.name });
+    } catch (err) {
+      console.error('[entries] import parse failed:', err);
+      alert('קריאת הקובץ נכשלה. ודא שזה קובץ CSV או Excel תקין.');
+    }
+  };
+
+  const confirmImport = () => {
+    if (!importPreview?.entries.length) return;
+    const userEntries = entries[user.id] || [];
+    setEntries({ ...entries, [user.id]: [...userEntries, ...importPreview.entries] });
+    setFlash(`יובאו ${importPreview.entries.length} רישומים`);
+    setTimeout(() => setFlash(''), 3000);
+    setImportPreview(null);
+  };
+
+  const downloadTemplate = () => {
+    const blob = new Blob(['\uFEFF' + IMPORT_TEMPLATE_CSV], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'timey-import-template.csv'; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const exportToExcel = async () => {
@@ -282,6 +345,14 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
             >
               <IDownload width="15" height="15" /> {exporting ? 'מייצא…' : 'ייצוא לאקסל'}
             </button>
+            <label className="btn2 ghost" style={{ cursor: 'pointer' }} title="ייבוא רישומים מקובץ CSV או Excel">
+              ייבוא
+              <input type="file" accept=".csv,.xlsx,.xls" style={{ display: 'none' }}
+                     onChange={(e) => { onImportFile(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            <button className="btn2 ghost" onClick={downloadTemplate} type="button" title="הורדת תבנית ייבוא">
+              תבנית ייבוא
+            </button>
           </div>
 
           <div className="row" style={{ gap: 18 }}>
@@ -367,6 +438,64 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
           </div>
         )}
       </div>
+      {importPreview && (
+        <div className="card2" style={{ marginTop: 16 }}>
+          <div className="card2-title"><h3>תצוגה מקדימה לייבוא — {importPreview.fileName}</h3></div>
+          <div style={{ fontSize: 14, lineHeight: 1.7 }}>
+            <div>יובאו <b>{importPreview.entries.length}</b> רישומים חדשים.</div>
+            {importPreview.duplicates.length > 0 && (
+              <div style={{ color: 'var(--warning)' }}>{importPreview.duplicates.length} כפילויות ידולגו.</div>
+            )}
+            {importPreview.errors.length > 0 && (
+              <div style={{ color: 'var(--danger)' }}>
+                {importPreview.errors.length} שורות שגויות ידולגו:
+                <ul style={{ margin: '4px 0', paddingInlineStart: 18 }}>
+                  {importPreview.errors.slice(0, 10).map((e) => <li key={e}>{e}</li>)}
+                </ul>
+              </div>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+            <button type="button" className="btn2 primary" disabled={!importPreview.entries.length}
+                    onClick={confirmImport}>
+              אישור ייבוא
+            </button>
+            <button type="button" className="btn2 ghost" onClick={() => setImportPreview(null)}>ביטול</button>
+          </div>
+        </div>
+      )}
+
+      {pendingDuplicate && (
+        <ConfirmDialog
+          title="רישום נוסף באותו יום"
+          message={pendingDuplicate.warning}
+          confirmLabel="הוספה בכל זאת"
+          onConfirm={() => { pendingDuplicate.save(); setPendingDuplicate(null); }}
+          onCancel={() => setPendingDuplicate(null)}
+        />
+      )}
+      {pendingDelete && (
+        <ConfirmDialog
+          title="מחיקת רישום"
+          message="למחוק את הרישום? ניתן לבטל מיד אחרי המחיקה."
+          confirmLabel="מחיקה" danger
+          onConfirm={confirmDeleteEntry}
+          onCancel={() => setPendingDelete(null)}
+        />
+      )}
+      {undoEntry && (
+        <UndoToast
+          message="הרישום נמחק"
+          onUndo={() => {
+            const userEntries = entries[user.id] || [];
+            if (!userEntries.some((x) => x.id === undoEntry.id)) {
+              setEntries({ ...entries, [user.id]: [...userEntries, undoEntry] });
+            }
+            setUndoEntry(null);
+          }}
+          onDismiss={() => setUndoEntry(null)}
+        />
+      )}
     </div>
   );
 }
