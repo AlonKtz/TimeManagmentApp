@@ -192,7 +192,7 @@ input[type="datetime-local"] {
   /* ===== Topbar header ===== */
   .topbar2 { margin-bottom: 14px; gap: 10px; flex-wrap: wrap; }
   .topbar2-title { font-size: 22px; line-height: 1.2; }
-  .topbar2-eyebrow { font-size: 10px; }
+  .topbar2-eyebrow { font-size: 11px; }
   .topbar2-actions { flex-wrap: wrap; }
 
   /* ===== Hero punch ===== */
@@ -207,13 +207,15 @@ input[type="datetime-local"] {
   .location-seg2 button { padding: 10px 12px; font-size: 13px; }
 
   /* ===== Stat cards ===== */
-  .stats3 { gap: 12px; grid-template-columns: 1fr !important; }
+  .stats3 { gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .stats3 > .stat2:first-child { grid-column: 1 / -1; }
   .stat2 { padding: 18px 16px; border-radius: 18px; }
   .stat2-value { font-size: 28px; }
   .stat2-value .unit { font-size: 13px; }
   .stat2-target { font-size: 11px; }
   .stat2-bar { height: 7px; }
   .stat2-diff { font-size: 11px; }
+  .stat2-label { letter-spacing: 0.04em; }
 
   /* ===== Cards ===== */
   .card2 { padding: 18px 14px; border-radius: 18px; }
