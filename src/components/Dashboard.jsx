@@ -27,6 +27,7 @@ export default function Dashboard({
   const jobPercent       = user.jobPercent ?? 100;
   const customDailyHours = user.customDailyHours || null;
   const userLeave        = daysOff || []; // [{ date, kind }]
+  const firstName = String(user.name || '').trim().split(/\s+/)[0] || 'משתמש';
 
   useEffect(() => {
     if (activePunch?.location) setLocation(activePunch.location);
@@ -102,16 +103,13 @@ export default function Dashboard({
         <div className="topbar2-left">
           <div className="topbar2-eyebrow">{todayLabel}</div>
           <div className="topbar2-title">
-            שלום {user.name}{' '}
-            <span style={{ display: 'inline-block', animation: 'wave 1.6s ease-in-out infinite' }}>👋</span>
+            {firstName} - {user.jobTitle || 'בחר תפקיד'}
           </div>
         </div>
         {jobPercent < 100 && (
           <span className="pill2 muted">{jobPercent}% משרה</span>
         )}
       </div>
-      <style>{`@keyframes wave { 0%,100% { transform: rotate(0deg); } 25% { transform: rotate(14deg); } 75% { transform: rotate(-8deg); } }`}</style>
-
       {stale && (
         <div className="card2" role="alert" style={{
           marginBottom: 16, borderColor: 'var(--warning)',

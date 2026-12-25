@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { IPencil } from './icons';
-import { HEB_DAYS, DEFAULT_SETTINGS } from '../constants';
+import { HEB_DAYS, DEFAULT_SETTINGS, JOB_TITLES } from '../constants';
 
 const JOB_PRESETS = [
   { label: 'משרה מלאה',         sublabel: '100% — א׳–ד׳ 9 שעות, ה׳ 8.5 שעות', value: 100 },
@@ -24,6 +24,9 @@ export default function AccountSettings({ user, auth, settings }) {
   const [selectedPreset, setSelectedPreset] = useState(isCustom ? null : savedPct);
   const [customPct, setCustomPct]           = useState(isCustom ? String(savedPct) : '');
   const [jobFlash, setJobFlash]             = useState('');
+  const [jobTitle, setJobTitle]             = useState(user.jobTitle || '');
+  const [jobTitleFlash, setJobTitleFlash]   = useState('');
+  const [savingJobTitle, setSavingJobTitle] = useState(false);
 
   // ── Custom weekly hours (per-user) ────────────────────────────────────
   const companyDefault = settings?.standardHours || DEFAULT_SETTINGS.standardHours;
@@ -83,6 +86,15 @@ export default function AccountSettings({ user, auth, settings }) {
     setTimeout(() => setJobFlash(''), 3000);
   };
 
+  const saveJobTitle = async () => {
+    if (!jobTitle || savingJobTitle) return;
+    setSavingJobTitle(true);
+    const saved = await auth.updateJobTitle({ userId: user.id, title: jobTitle });
+    setSavingJobTitle(false);
+    setJobTitleFlash(saved ? 'התפקיד המקצועי נשמר ✓' : 'שמירת התפקיד נכשלה. נסה שוב.');
+    setTimeout(() => setJobTitleFlash(''), 3000);
+  };
+
   return (
     <div>
       <div className="topbar2">
@@ -99,12 +111,38 @@ export default function AccountSettings({ user, auth, settings }) {
           <h2>{user.name}</h2>
           <div className="role" dir="ltr" style={{ textAlign: 'right' }}>{user.email}</div>
           <div className="stats">
-            <div><b>{user.role === 'admin' ? 'מנהל' : 'עובד'}</b>תפקיד</div>
+            <div><b>{user.role === 'admin' ? 'מנהל' : 'עובד'}</b>הרשאה</div>
             <div><b>{savedPct}%</b>אחוז משרה</div>
             {user.createdAt && (
               <div><b>{new Date(user.createdAt).toLocaleDateString('he-IL')}</b>הצטרפת למערכת</div>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* ===== Personal professional title ===== */}
+      <div className="card2" style={{ marginTop: 16 }}>
+        <div className="card2-title">
+          <h3>התפקיד המקצועי שלי</h3>
+          <span className="pill2 muted">מילה אחת · עד 10 תווים</span>
+        </div>
+        {jobTitleFlash && (
+          <div role="status" style={{ background: jobTitleFlash.startsWith('התפקיד') ? 'var(--success-soft)' : 'var(--danger-soft)', color: jobTitleFlash.startsWith('התפקיד') ? 'var(--success)' : 'var(--danger)', padding: '10px 14px', borderRadius: 10, marginBottom: 14, fontSize: 13, fontWeight: 600 }}>
+            {jobTitleFlash}
+          </div>
+        )}
+        <label className="field-label" htmlFor="professional-title">בחירת תפקיד</label>
+        <select id="professional-title" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)}>
+          <option value="">בחר תפקיד</option>
+          {JOB_TITLES.map((title) => <option key={title} value={title}>{title}</option>)}
+        </select>
+        <div style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 10, marginBottom: 14 }}>
+          יופיע לצד השם שלך במסך הבית. זו הגדרה אישית ולא משנה את הרשאות החשבון.
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" className="btn2 primary" onClick={saveJobTitle} disabled={!jobTitle || jobTitle === user.jobTitle || savingJobTitle}>
+            {savingJobTitle ? 'שומר…' : 'שמירת תפקיד'}
+          </button>
         </div>
       </div>
 

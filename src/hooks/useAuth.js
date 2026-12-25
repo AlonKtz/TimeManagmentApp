@@ -3,13 +3,15 @@ import sb from '../lib/supabase';
 import { loadToken, saveToken, savePunch } from '../utils/storage';
 import { touchLastActive } from '../lib/activity';
 import { submitSignup } from '../lib/signup';
+import { JOB_TITLES } from '../constants';
 
 // Map DB profile row (snake_case) → app-friendly object
-function normalizeProfile(p) {
+function normalizeProfile(p, authUser = null) {
   return {
     ...p,
     jobPercent: p.job_percent ?? 100,
     customDailyHours: p.custom_daily_hours || null,   // {0:9,1:9,...} or null
+    jobTitle: p.job_title || authUser?.user_metadata?.job_title || '',
     username: p.email,        // compat alias (shown in account/admin UI)
     status: 'active',         // all Supabase accounts are active
     twoFactorSecret: null,    // TOTP not used in Supabase version
@@ -29,14 +31,14 @@ export function useAuth() {
       sb._token = session.access_token;
       sb.getUser().then(async (u) => {
         if (u?.id) {
-          await refreshProfile(u.id);
+          await refreshProfile(u.id, u);
         } else if (session.refresh_token) {
           // Access token expired — try to refresh
           const res = await sb.refreshSession(session.refresh_token);
           if (res.access_token) {
             sb._token = res.access_token;
             saveToken({ access_token: res.access_token, refresh_token: res.refresh_token });
-            await refreshProfile(res.user.id);
+            await refreshProfile(res.user.id, res.user);
           } else {
             saveToken(null);
             setAuthLoaded(true);
@@ -51,16 +53,16 @@ export function useAuth() {
     }
   }, []);
 
-  const refreshProfile = async (userId) => {
+  const refreshProfile = async (userId, authUser = null) => {
     try {
       const rows = await sb.select('profiles', { id: { eq: userId } });
       if (rows[0]) {
-        setCurrentUser(normalizeProfile(rows[0]));
+        setCurrentUser(normalizeProfile(rows[0], authUser));
       } else {
         // Profile not yet created by trigger — retry once after a short delay
         await new Promise((r) => setTimeout(r, 1500));
         const rows2 = await sb.select('profiles', { id: { eq: userId } });
-        if (rows2[0]) setCurrentUser(normalizeProfile(rows2[0]));
+        if (rows2[0]) setCurrentUser(normalizeProfile(rows2[0], authUser));
       }
       // Stamp last activity (resets daily idle metric for admin)
       touchLastActive(userId);
@@ -77,7 +79,7 @@ export function useAuth() {
     const res = result.session;
     sb._token = res.access_token;
     saveToken({ access_token: res.access_token, refresh_token: res.refresh_token });
-    await refreshProfile(res.user.id);
+    await refreshProfile(res.user.id, res.user);
     return { ok: true };
   };
 
@@ -115,7 +117,7 @@ export function useAuth() {
 
     sb._token = res.access_token;
     saveToken({ access_token: res.access_token, refresh_token: res.refresh_token });
-    await refreshProfile(res.user.id);
+    await refreshProfile(res.user.id, res.user);
     return { ok: true };
   };
 
@@ -191,6 +193,21 @@ export function useAuth() {
     }
   };
 
+  // Professional title is personal auth metadata, so every user can update
+  // their own title without changing their admin/employee permission role.
+  const updateJobTitle = async ({ userId, title }) => {
+    if (!JOB_TITLES.includes(title)) return false;
+    try {
+      const updated = await sb.updateJobTitle(title);
+      if (updated?.id !== userId) return false;
+      setCurrentUser((u) => u ? { ...u, jobTitle: title } : u);
+      return true;
+    } catch (e) {
+      console.error('[auth] updateJobTitle:', e);
+      return false;
+    }
+  };
+
   // No-ops kept for component interface compat (no pending approval in Supabase)
   const approveUser = () => {};
   const rejectUser  = () => {};
@@ -207,6 +224,7 @@ export function useAuth() {
     deleteUser,
     updateJobPercent,
     updateCustomHours,
+    updateJobTitle,
     approveUser,
     rejectUser,
   };
