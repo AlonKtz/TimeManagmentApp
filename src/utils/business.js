@@ -9,6 +9,9 @@ export const LEAVE_TYPES = {
   vacation: { note: 'יום חופש', idPrefix: 'dayoff_', label: 'חופש',   pill: 'info'    },
   sick:     { note: 'יום מחלה', idPrefix: 'sick_',   label: 'מחלה',   pill: 'danger'  },
   reserve:  { note: 'מילואים',  idPrefix: 'miluim_', label: 'מילואים', pill: 'warning' },
+  // Holiday absence: credited at the day's (reduced) holiday target, so a
+  // full chag books 0h and erev chag books the erev target.
+  holiday:  { note: 'יום חג',  idPrefix: 'holiday_', label: 'חג',     pill: 'warning' },
 };
 
 // Back-compat: the original vacation marker note.

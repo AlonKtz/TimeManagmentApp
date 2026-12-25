@@ -3,6 +3,7 @@ import { HEB_DAYS, HEB_MONTHS, DEFAULT_LOCATION } from '../constants';
 import { ymd, fmtHours, fmtTime24, startOfWeek, endOfWeek, daysInRange, sessionDuration } from '../utils/date';
 import { getPersonalDailyTarget, getWorkedOnDate, getPersonalRangeStats, getHolidayInfo, isDayOffEntry, LEAVE_TYPES } from '../utils/business';
 import PunchEditModal from './PunchEditModal';
+import { stalePunchInfo, suggestedPunchEnd } from '../utils/punchGuard';
 import TargetEditorModal from './TargetEditorModal';
 import LiveTimer from './LiveTimer';
 import StatCard from './StatCard';
@@ -13,13 +14,14 @@ import {
 } from './icons';
 
 export default function Dashboard({
-  user, entries, settings, setSettings, activePunch, onPunch, onEditPunch, daysOff,
+  user, entries, settings, setSettings, activePunch, onPunch, onEditPunch, daysOff, onCloseStalePunch, onDiscardPunch,
 }) {
   const [, setNow] = useState(new Date()); // tick to refresh liveAdd while punched
   const [weekOffset, setWeekOffset]               = useState(0);
   const [editingTargetDate, setEditingTargetDate] = useState(null);
   const [editingPunch, setEditingPunch]           = useState(false);
   const [location, setLocation]                   = useState(() => activePunch?.location || DEFAULT_LOCATION);
+  const [staleEndTime, setStaleEndTime]           = useState('');
 
   const isAdmin          = user.role === 'admin';
   const jobPercent       = user.jobPercent ?? 100;
@@ -85,6 +87,14 @@ export default function Dashboard({
     : null;
   const targetAlreadyMet = todayTotal >= todayTarget && todayTarget > 0;
 
+  // Forgotten clock-out: punch from a previous day / open >16h
+  const stale = stalePunchInfo(activePunch, today);
+  const staleTarget = stale
+    ? getPersonalDailyTarget(stale.start, settings, jobPercent, customDailyHours)
+    : 0;
+  const staleSuggested = stale ? suggestedPunchEnd(activePunch, staleTarget) : null;
+  const staleEndValue = staleEndTime || (staleSuggested ? fmtTime24(staleSuggested) : '');
+
   return (
     <div>
       {/* ===== Top header ===== */}
@@ -101,6 +111,40 @@ export default function Dashboard({
         )}
       </div>
       <style>{`@keyframes wave { 0%,100% { transform: rotate(0deg); } 25% { transform: rotate(14deg); } 75% { transform: rotate(-8deg); } }`}</style>
+
+      {stale && (
+        <div className="card2" role="alert" style={{
+          marginBottom: 16, borderColor: 'var(--warning)',
+          background: 'color-mix(in oklab, var(--warning-soft) 45%, transparent)',
+        }}>
+          <div style={{ fontWeight: 700, marginBottom: 6 }}>שכחת להחתים יציאה?</div>
+          <div style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 12 }}>
+            החתמת הכניסה מ־{stale.start.getDate()}.{stale.start.getMonth() + 1} בשעה{' '}
+            {fmtTime24(stale.start)} עדיין פתוחה ({Math.floor(stale.openHours)} שעות).
+            סגור אותה עם שעת היציאה הנכונה — מוצע לפי יעד אותו יום ({staleTarget} ש׳).
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            <input type="time" value={staleEndValue} aria-label="שעת יציאה"
+                   onChange={(e) => setStaleEndTime(e.target.value)}
+                   style={{ width: 130 }} />
+            <button type="button" className="btn2 primary"
+                    onClick={() => {
+                      const [h, m] = staleEndValue.split(':').map(Number);
+                      const end = new Date(stale.start);
+                      end.setHours(h, m, 0, 0);
+                      if (end <= stale.start) { alert('שעת היציאה חייבת להיות אחרי שעת הכניסה'); return; }
+                      onCloseStalePunch?.(end.toISOString());
+                      setStaleEndTime('');
+                    }}>
+              סגירה ושמירה
+            </button>
+            <button type="button" className="btn2 ghost"
+                    onClick={() => { onDiscardPunch?.(); setStaleEndTime(''); }}>
+              ביטול ההחתמה
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ===== Hero punch ===== */}
       <div className={`hero-punch ${activePunch ? '' : 'idle'}`} style={{ marginBottom: 20 }}>

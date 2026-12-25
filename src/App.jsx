@@ -438,6 +438,36 @@ export default function App() {
     }
   };
 
+  // Close a forgotten punch with an explicit end time (same entry shape as
+  // a normal clock-out, dated to the punch start day).
+  const handleCloseStalePunch = async (endIso) => {
+    if (!activePunch) return;
+    const startDate = new Date(activePunch.start);
+    const endDate = new Date(endIso);
+    const hours = diffHours(activePunch.start, endIso);
+    if (!(hours > 0)) return;
+    const newEntry = {
+      id: 'e_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      date: ymd(startDate),
+      hours: Math.round(hours * 100) / 100,
+      start: fmtTime24(startDate),
+      end: fmtTime24(endDate),
+      note: '',
+      mode: 'range',
+      location: activePunch.location || DEFAULT_LOCATION,
+      viaPunch: true,
+      createdAt: new Date().toISOString(),
+    };
+    setActivePunch(null);
+    try { await sb.updateProfile(user.id, { punch_state: null }); } catch {}
+    await saveEntries([...entries, newEntry]);
+  };
+
+  const handleDiscardPunch = async () => {
+    setActivePunch(null);
+    try { await sb.updateProfile(user.id, { punch_state: null }); } catch {}
+  };
+
   const handleEditPunch = (newStartIso) => {
     if (!activePunch) return;
     const updated = { ...activePunch, start: newStartIso };
@@ -489,6 +519,8 @@ export default function App() {
                 activePunch={activePunch}
                 onPunch={handlePunch}
                 onEditPunch={handleEditPunch}
+                onCloseStalePunch={handleCloseStalePunch}
+                onDiscardPunch={handleDiscardPunch}
                 daysOff={userDaysOff}
               />
             )}
