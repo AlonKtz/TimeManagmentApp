@@ -13,6 +13,15 @@ export const STORAGE_KEYS = {
 export const HEB_DAYS = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
 export const HEB_MONTHS = ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
 
+// Personal professional titles shown in the dashboard. Keep each value to one
+// lowercase word of at most 10 characters so the home header stays compact.
+export const JOB_TITLES = [
+  'admin', 'analyst', 'architect', 'cloud', 'consultant', 'data', 'designer',
+  'developer', 'devops', 'engineer', 'intern', 'manager', 'marketing', 'ops',
+  'product', 'qa', 'researcher', 'scientist', 'security', 'sre', 'student',
+  'support', 'tester', 'writer',
+];
+
 export const LOCATIONS = {
   office: { label: 'מהמשרד', icon: 'office' },
   home:   { label: 'מהבית',  icon: 'home' },

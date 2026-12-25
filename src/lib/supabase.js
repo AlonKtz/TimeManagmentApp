@@ -81,6 +81,24 @@ const sb = {
     if (!r.ok) return null;
     return r.json();
   },
+  async updateJobTitle(title) {
+    if (typeof title !== 'string' || !/^[a-z]{1,10}$/.test(title)) {
+      throw new TypeError('Invalid job title');
+    }
+    const currentUser = await this.getUser();
+    if (!currentUser?.id) throw new Error('Could not load authenticated user');
+    const data = { ...(currentUser.user_metadata || {}), job_title: title };
+    const r = await fetch(`${this._url}/auth/v1/user`, {
+      method: 'PUT',
+      headers: this.headers(),
+      body: JSON.stringify({ data }),
+    });
+    if (!r.ok) {
+      const error = await r.json().catch(() => ({}));
+      throw new Error(error.message || 'Could not save job title');
+    }
+    return r.json();
+  },
 
   // ── Generic REST helpers ─────────────────────────────────────────────────
   async select(table, query = {}) {
