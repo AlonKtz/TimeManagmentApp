@@ -210,10 +210,11 @@ export default function Dashboard({
           </div>
 
           <div className="hero-cta">
-            <div className="location-seg2" role="group">
+            <div className="location-seg2" role="group" aria-label="מיקום העבודה">
               <button
                 className={location === 'office' ? 'active' : ''}
                 onClick={() => setLocation('office')}
+                aria-pressed={location === 'office'}
                 type="button"
               >
                 <IOffice />מהמשרד
@@ -221,6 +222,7 @@ export default function Dashboard({
               <button
                 className={location === 'home' ? 'active' : ''}
                 onClick={() => setLocation('home')}
+                aria-pressed={location === 'home'}
                 type="button"
               >
                 <IHome />מהבית
@@ -249,7 +251,7 @@ export default function Dashboard({
 
       {/* ===== Stats trio ===== */}
       <div className="stats3 stagger" style={{ marginBottom: 20 }}>
-        <StatCard label="היום"           value={todayTotal} target={todayTarget} />
+        <StatCard label="היום"           value={todayTotal} target={todayTarget} featured />
         <StatCard label="השבוע (א׳–ה׳)" value={weekTotal}  target={weekStats.target} />
         <StatCard label="החודש"         value={monthTotal} target={monthStats.target} />
       </div>

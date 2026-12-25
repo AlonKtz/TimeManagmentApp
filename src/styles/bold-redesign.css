@@ -676,6 +676,10 @@ html.theme-dark .hero-eyebrow .live-dot {
   overflow: hidden;
   transition: transform 0.25s, box-shadow 0.25s;
 }
+.stat2-featured {
+  border-color: color-mix(in oklab, var(--primary) 32%, var(--border));
+  background: color-mix(in oklab, var(--primary-soft) 24%, var(--surface));
+}
 .stat2:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
 .stat2::before {
   content: "";

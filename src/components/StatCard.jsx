@@ -8,7 +8,7 @@ const Down = (p) => <IChevronL {...p} style={{ ...(p.style || {}), transform: 'r
 // Animated stat card with shimmer progress bar.
 // label/value/target are the real numbers; pct is recomputed here.
 // Treats target=0 as "no target" (shows just the value, no diff line).
-export default function StatCard({ label, value, target }) {
+export default function StatCard({ label, value, target, featured = false }) {
   const v       = useAnimatedNumber(value, { duration: 900 });
   const pct     = target > 0 ? Math.min(100, (value / target) * 100) : 0;
   const pctAnim = useAnimatedNumber(pct,   { duration: 1100 });
@@ -16,7 +16,7 @@ export default function StatCard({ label, value, target }) {
   const over = diff >= 0;
 
   return (
-    <div className={`stat2 ${target > 0 ? (over ? 'over' : 'under') : ''}`}>
+    <div className={`stat2 ${featured ? 'stat2-featured' : ''} ${target > 0 ? (over ? 'over' : 'under') : ''}`}>
       <div className="stat2-label">{label}</div>
       <div className="stat2-value">
         <span>{v.toFixed(1)}</span>
