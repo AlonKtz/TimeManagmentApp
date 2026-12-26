@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { DEFAULT_SETTINGS, DEFAULT_LOCATION } from './constants';
 import { ymd, fmtTime24, diffHours } from './utils/date';
 import { loadPunch, savePunch } from './utils/storage';
@@ -9,14 +9,17 @@ import { startUpdateChecker, reloadToLatest } from './lib/updater';
 import { useAuth } from './hooks/useAuth';
 import LoginScreen from './components/LoginScreen';
 import Dashboard from './components/Dashboard';
-import EntriesTab from './components/EntriesTab';
-import AdminSettings from './components/AdminSettings';
-import AccountSettings from './components/AccountSettings';
-import DaysOff from './components/DaysOff';
-import QuarterlyView from './components/QuarterlyView';
 import Sidebar from './components/Sidebar';
 import MeshBackground from './components/MeshBackground';
 import GradDefs from './components/GradDefs';
+
+// Keep secondary screens out of the initial application chunk. Vite creates
+// separate chunks that are fetched only when the user opens each screen.
+const EntriesTab = lazy(() => import('./components/EntriesTab'));
+const AdminSettings = lazy(() => import('./components/AdminSettings'));
+const AccountSettings = lazy(() => import('./components/AccountSettings'));
+const DaysOff = lazy(() => import('./components/DaysOff'));
+const QuarterlyView = lazy(() => import('./components/QuarterlyView'));
 
 // Convert DB time_entries row → app entry format
 function normalizeEntry(r) {
@@ -510,58 +513,60 @@ export default function App() {
       <div className="app-shell">
         <main className="app-main">
           <div className="page-wrap page-enter" key={tab}>
-            {tab === 'dashboard' && (
-              <Dashboard
-                user={user}
-                entries={entries}
-                settings={settings}
-                setSettings={setSettings}
-                activePunch={activePunch}
-                onPunch={handlePunch}
-                onEditPunch={handleEditPunch}
-                onCloseStalePunch={handleCloseStalePunch}
-                onDiscardPunch={handleDiscardPunch}
-                daysOff={userDaysOff}
-              />
-            )}
-            {tab === 'entries' && (
-              <EntriesTab
-                user={user}
-                entries={entriesByUser}
-                setEntries={setEntries}
-                settings={settings}
-              />
-            )}
-            {tab === 'daysoff' && (
-              <DaysOff
-                userId={user.id}
-                daysOff={daysOff}
-                setDaysOff={setDaysOff}
-                settings={settings}
-                jobPercent={user.jobPercent ?? 100}
-              />
-            )}
-            {tab === 'quarterly' && (
-              <QuarterlyView
-                user={user}
-                entries={entries}
-                settings={settings}
-                daysOff={daysOff}
-              />
-            )}
-            {tab === 'account' && (
-              <AccountSettings user={user} auth={auth} settings={settings} />
-            )}
-            {tab === 'admin' && user.role === 'admin' && (
-              <AdminSettings
-                settings={settings}
-                setSettings={setSettings}
-                users={auth.users}
-                setUsers={auth.setUsers}
-                currentUser={user}
-                auth={auth}
-              />
-            )}
+            <Suspense fallback={<div role="status" aria-live="polite" style={{ padding: 16 }}>טוען מסך…</div>}>
+              {tab === 'dashboard' && (
+                <Dashboard
+                  user={user}
+                  entries={entries}
+                  settings={settings}
+                  setSettings={setSettings}
+                  activePunch={activePunch}
+                  onPunch={handlePunch}
+                  onEditPunch={handleEditPunch}
+                  onCloseStalePunch={handleCloseStalePunch}
+                  onDiscardPunch={handleDiscardPunch}
+                  daysOff={userDaysOff}
+                />
+              )}
+              {tab === 'entries' && (
+                <EntriesTab
+                  user={user}
+                  entries={entriesByUser}
+                  setEntries={setEntries}
+                  settings={settings}
+                />
+              )}
+              {tab === 'daysoff' && (
+                <DaysOff
+                  userId={user.id}
+                  daysOff={daysOff}
+                  setDaysOff={setDaysOff}
+                  settings={settings}
+                  jobPercent={user.jobPercent ?? 100}
+                />
+              )}
+              {tab === 'quarterly' && (
+                <QuarterlyView
+                  user={user}
+                  entries={entries}
+                  settings={settings}
+                  daysOff={daysOff}
+                />
+              )}
+              {tab === 'account' && (
+                <AccountSettings user={user} auth={auth} settings={settings} />
+              )}
+              {tab === 'admin' && user.role === 'admin' && (
+                <AdminSettings
+                  settings={settings}
+                  setSettings={setSettings}
+                  users={auth.users}
+                  setUsers={auth.setUsers}
+                  currentUser={user}
+                  auth={auth}
+                />
+              )}
+            </Suspense>
           </div>
         </main>
         <Sidebar
@@ -651,3 +656,4 @@ function LoadingSpinner() {
     </div>
   );
 }
+
