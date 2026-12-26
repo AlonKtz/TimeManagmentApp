@@ -36,7 +36,9 @@ BEGIN
   IF caller_role IS DISTINCT FROM 'admin' THEN
     RAISE EXCEPTION 'Only an administrator may change user roles' USING ERRCODE = '42501';
   END IF;
-  IF p_user_id IS NULL OR p_role IS NULL OR p_role NOT IN ('admin', 'employee') THEN
+  -- Preserve the current app role names. A later team migration can replace
+  -- `user` with team-scoped `employee` after the UI and schema move together.
+  IF p_user_id IS NULL OR p_role IS NULL OR p_role NOT IN ('admin', 'user') THEN
     RAISE EXCEPTION 'Invalid role assignment' USING ERRCODE = '22023';
   END IF;
   IF p_user_id = auth.uid() THEN
