@@ -114,6 +114,30 @@ const sb = {
     }
     return r.json();
   },
+  // Call the small, explicitly validated set of database functions used by
+  // authenticated profile maintenance.
+  async rpc(fn, args = {}) {
+    if (fn === 'admin_set_user_role') {
+      const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if (!args || Object.keys(args).length !== 2 || !UUID.test(args.p_user_id || '') || args.p_role !== 'user') {
+        throw new TypeError('Invalid RPC arguments');
+      }
+    } else if (fn === 'touch_last_active') {
+      if (!args || Object.keys(args).length !== 0) throw new TypeError('Invalid RPC arguments');
+    } else {
+      throw new TypeError(`Unsupported RPC: ${fn}`);
+    }
+    const r = await this._req(`rpc ${fn}`, `${this._url}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify(args),
+    });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      throw new Error(e.message || r.status);
+    }
+    return r.json();
+  },
   async upsert(table, body, onConflict) {
     validateTable(table);
     validateBody(table, body);

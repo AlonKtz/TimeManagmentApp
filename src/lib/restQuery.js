@@ -5,6 +5,13 @@ const TABLE_COLUMNS = {
   day_overrides: new Set(['date', 'hours', 'note', 'type', 'disabled']),
 };
 
+// Readable columns and writable columns are separate on purpose. In
+// particular, profile.role is read by admin views but must never be writable
+// through generic PostgREST requests from the browser.
+const TABLE_WRITE_COLUMNS = {
+  profiles: new Set(['punch_state', 'job_percent', 'custom_daily_hours']),
+};
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ENTRY_ID = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|e_\d+_[a-z0-9]+|(?:dayoff|sick|miluim)_\d{4}-\d{2}-\d{2}_[a-f0-9]{6})$/i;
@@ -98,7 +105,8 @@ export function validateConflictColumns(table, columns) {
 }
 
 export function validateBody(table, body) {
-  const allowed = tableColumns(table);
+  tableColumns(table);
+  const allowed = TABLE_WRITE_COLUMNS[table] || TABLE_COLUMNS[table];
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new TypeError('Invalid request body');
   if (Object.keys(body).some((key) => !allowed.has(key))) throw new TypeError('Unsupported body column');
 }
