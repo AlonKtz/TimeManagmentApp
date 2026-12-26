@@ -1,4 +1,5 @@
 import { buildSelectQuery, validateBody, validateConflictColumns, validateDeleteList, validateMatch, validateTable } from './restQuery';
+import { validateRpcArgs } from './rpcValidation';
 
 const SUPABASE_URL = 'https://yxmbammlzweasjvpouqn.supabase.co';
 const SUPABASE_ANON =
@@ -110,6 +111,21 @@ const sb = {
     });
     if (!r.ok) {
       const e = await r.json();
+      throw new Error(e.message || r.status);
+    }
+    return r.json();
+  },
+  // Call the small, explicitly validated set of database functions used by
+  // authenticated profile maintenance.
+  async rpc(fn, args = {}) {
+    validateRpcArgs(fn, args);
+    const r = await this._req(`rpc ${fn}`, `${this._url}/rest/v1/rpc/${fn}`, {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify(args),
+    });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
       throw new Error(e.message || r.status);
     }
     return r.json();

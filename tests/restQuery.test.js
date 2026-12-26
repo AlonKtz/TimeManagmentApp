@@ -32,7 +32,10 @@ test('rejects malformed identifiers and filters before sending requests', () => 
 });
 
 test('constrains write columns and upsert conflict targets', () => {
-  assert.doesNotThrow(() => validateBody('profiles', { role: 'admin' }));
+  assert.doesNotThrow(() => validateBody('profiles', { punch_state: null }));
+  assert.doesNotThrow(() => validateBody('profiles', { job_percent: 80, custom_daily_hours: null }));
+  assert.throws(() => validateBody('profiles', { role: 'admin' }), /body column/);
+  assert.throws(() => validateBody('profiles', { salary_type: 'hourly' }), /body column/);
   assert.throws(() => validateBody('profiles', { role: 'admin', 'id) or (true': userId }), /body column/);
   assert.equal(validateConflictColumns('time_entries', 'id'), 'id');
   assert.throws(() => validateConflictColumns('time_entries', 'id),select=*'), /conflict column/);

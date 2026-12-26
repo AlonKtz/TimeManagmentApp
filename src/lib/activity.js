@@ -1,6 +1,6 @@
 import sb from './supabase';
 
-// Write `profiles.last_active_at = now()` for the current user, but
+// Ask the server to write `profiles.last_active_at = now()` for the current user, but
 // throttled to once per 60 seconds so we don't hammer the DB on every
 // tab focus / re-render. Silently no-ops if the column doesn't exist
 // (e.g. the migration hasn't been run yet) so the app keeps working.
@@ -18,8 +18,8 @@ export async function touchLastActive(userId) {
   if (now - lastWriteMs < 60_000) return;
   lastWriteMs = now;
   try {
-    await sb.updateProfile(userId, { last_active_at: new Date().toISOString() });
+    await sb.rpc('touch_last_active');
   } catch {
-    // Column missing or RLS denied — swallow. Admin column will show "—".
+    // RPC unavailable or RLS denied — activity tracking must not block login.
   }
 }
