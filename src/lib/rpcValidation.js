@@ -6,9 +6,9 @@ export function validateRpcArgs(fn, args) {
       throw new TypeError('Invalid RPC arguments');
     }
   } else if (fn === 'admin_set_user_role') {
-    // Keep the existing app's role names until the team-role migration is
-    // introduced; current profile rows use `admin` and `user`.
-    if (!args || Object.keys(args).length !== 2 || !UUID.test(args.p_user_id || '') || !['admin', 'user'].includes(args.p_role)) {
+    // The founder is the only administrator. This RPC may demote another
+    // account to user, but must never grant a second admin role.
+    if (!args || Object.keys(args).length !== 2 || !UUID.test(args.p_user_id || '') || args.p_role !== 'user') {
       throw new TypeError('Invalid RPC arguments');
     }
   } else if (fn === 'touch_last_active') {
