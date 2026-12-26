@@ -180,11 +180,13 @@ export default function App() {
 
   const loadSettings = async () => {
     try {
-      const rows = await sb.select('settings');
+      const [rows, ovRows] = await Promise.all([
+        sb.select('settings'),
+        sb.select('day_overrides', { order: 'date.asc' }),
+      ]);
       const map = {};
       for (const r of rows) map[r.key] = r.value;
 
-      const ovRows = await sb.select('day_overrides', { order: 'date.asc' });
       const overrides = {};
       const disabledHolidays = [];
       for (const r of ovRows) {
