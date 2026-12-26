@@ -29,7 +29,8 @@ export function signupErrorMessage(response) {
   const code = String(error?.code || response?.code || '');
   if (!message && !code) return null;
   if (/already registered|already exists|user_already_exists|email_exists/i.test(`${code} ${message}`)) {
-    return 'כתובת האימייל כבר רשומה. התחבר במקום ליצור חשבון חדש.';
+    // Do not confirm whether a specific email is already registered.
+    return 'לא ניתן ליצור חשבון עם הפרטים האלה. בדוק את הפרטים ונסה שוב מאוחר יותר.';
   }
   if (/invalid email|email_address_invalid/i.test(`${code} ${message}`)) {
     return 'כתובת האימייל אינה תקינה (דוגמה: user@company.com)';

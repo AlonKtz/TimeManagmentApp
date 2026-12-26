@@ -41,9 +41,10 @@ test('invalid local input never reaches the auth endpoint', async () => {
   assert.equal(called, false);
 });
 
-test('signup maps duplicate account errors into a useful message', async () => {
+test('signup does not reveal whether an email is already registered', async () => {
   const result = await submitSignup({ ...good, signUp: async () => ({ error: { code: 'user_already_exists' } }) });
-  assert.match(result.error, /כבר רשומה/);
+  assert.match(result.error, /לא ניתן ליצור חשבון/);
+  assert.doesNotMatch(result.error, /כבר רשומה/);
 });
 
 test('signup handles provider validation and rate-limit errors', async () => {
