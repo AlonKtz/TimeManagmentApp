@@ -114,24 +114,6 @@ const sb = {
     }
     return r.json();
   },
-  // Call a Postgres function (RPC). Used for anon-safe checks that RLS would
-  // otherwise block (e.g. email_exists against auth.users).
-  async rpc(fn, args = {}) {
-    if (fn !== 'email_exists') throw new TypeError(`Unsupported RPC: ${fn}`);
-    if (!args || Object.keys(args).some((key) => key !== 'p_email') || typeof args.p_email !== 'string') {
-      throw new TypeError('Invalid RPC arguments');
-    }
-    const r = await this._req(`rpc ${fn}`, `${this._url}/rest/v1/rpc/${fn}`, {
-      method: 'POST',
-      headers: this.headers(),
-      body: JSON.stringify(args),
-    });
-    if (!r.ok) {
-      const e = await r.json().catch(() => ({}));
-      throw new Error(e.message || r.status);
-    }
-    return r.json();
-  },
   async upsert(table, body, onConflict) {
     validateTable(table);
     validateBody(table, body);
