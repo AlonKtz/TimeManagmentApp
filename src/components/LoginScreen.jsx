@@ -19,7 +19,6 @@ export default function LoginScreen({ auth }) {
       if (mode === 'login') {
         const res = await auth.login({ email, password });
         if (res.error)          { setError(res.error); return; }
-        if (res.notRegistered)  { setError('כתובת האימייל אינה רשומה. צור חשבון חדש.'); return; }
       } else {
         const res = await auth.register({ email, password, name });
         if (res.error)         { setError(res.error); return; }

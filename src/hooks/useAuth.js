@@ -96,15 +96,8 @@ export function useAuth() {
           pendingVerification: true,
         };
       }
-      if (msg.includes('invalid login') || msg.includes('user not found') || msg.includes('no user')) {
-        // profiles is RLS-locked to the owner, so we can't read it anonymously.
-        // email_exists() (SECURITY DEFINER RPC) checks auth.users safely.
-        try {
-          const exists = await sb.rpc('email_exists', { p_email: email });
-          if (exists === false) return { notRegistered: true };
-          return { error: 'הסיסמה שגויה — נסה שוב' };
-        } catch {}
-      }
+      // Keep the error generic. Asking an anon-callable RPC whether an email
+      // exists turns the login form into an account-enumeration endpoint.
       return { error: 'אימייל או סיסמה שגויים' };
     }
 
