@@ -148,7 +148,7 @@ export function useAuth() {
       const orig = users.find((x) => x.id === u.id);
       if (orig && orig.role !== u.role) {
         try {
-          await sb.update('profiles', { role: u.role }, 'id', u.id);
+          await sb.rpc('admin_set_user_role', { p_user_id: u.id, p_role: u.role });
         } catch (e) {
           console.error('[auth] setUsers role update:', e);
         }

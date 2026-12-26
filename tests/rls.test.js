@@ -94,3 +94,30 @@ test('RLS: users cannot read/update/delete each other\'s entries; anon cannot re
     await rest(b.token, `time_entries?id=eq.${entryId}`, { method: 'DELETE' }).catch(() => {});
   }
 });
+
+test('RLS: employee cannot self-promote or change payroll fields', {
+  skip: configured ? false : 'RLS_TEST_* env not set',
+}, async () => {
+  const a = await signIn(A_EMAIL, A_PASS);
+  const profilePath = `profiles?id=eq.${a.id}&select=id,role`;
+  const before = await (await rest(a.token, profilePath)).json();
+  assert.equal(before.length, 1, 'A must be an employee test account');
+  assert.notEqual(before[0].role, 'admin', 'A must be an employee test account');
+
+  const promote = await rest(a.token, `profiles?id=eq.${a.id}`, {
+    method: 'PATCH', body: JSON.stringify({ role: 'admin' }),
+  });
+  const promoteBody = await promote.json().catch(() => []);
+  assert.ok(promote.status >= 400 || (Array.isArray(promoteBody) && promoteBody.length === 0),
+    'employee could update their own role');
+
+  const salary = await rest(a.token, `profiles?id=eq.${a.id}`, {
+    method: 'PATCH', body: JSON.stringify({ hourly_rate: 999 }),
+  });
+  const salaryBody = await salary.json().catch(() => []);
+  assert.ok(salary.status >= 400 || (Array.isArray(salaryBody) && salaryBody.length === 0),
+    'employee could update their own payroll field');
+
+  const after = await (await rest(a.token, profilePath)).json();
+  assert.equal(after[0]?.role, before[0].role, 'employee role changed after attempted self-promotion');
+});
