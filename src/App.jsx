@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { DEFAULT_SETTINGS, DEFAULT_LOCATION } from './constants';
-import { ymd, fmtTime24, diffHours } from './utils/date';
+import { ymd, fmtTime24 } from './utils/date';
 import { loadPunch, savePunch } from './utils/storage';
 import { getPersonalDailyTarget, isDayOffEntry, leaveKindOf, LEAVE_TYPES } from './utils/business';
 import sb from './lib/supabase';
@@ -409,23 +409,27 @@ export default function App() {
     if (action === 'start') {
       if (activePunch) return;
       const now = await sb.serverTime();
-      const punch = { start: now.toISOString(), location: location || DEFAULT_LOCATION };
+      const punchTime = new Date(now);
+      punchTime.setSeconds(0, 0);
+      const punch = { start: punchTime.toISOString(), location: location || DEFAULT_LOCATION };
       setActivePunch(punch);
       try { await sb.updateProfile(user.id, { punch_state: punch }); } catch {}
     } else if (action === 'stop') {
       if (!activePunch) return;
       const now = await sb.serverTime();
+      const endDate = new Date(now);
+      endDate.setSeconds(0, 0);
       const startDate = new Date(activePunch.start);
-      const hours = diffHours(activePunch.start, now.toISOString());
-      if (hours < 0.01) {
+      const elapsedMinutes = Math.round((endDate.getTime() - startDate.getTime()) / 60000);
+      if (elapsedMinutes < 1) {
         if (!confirm('פחות מדקה נרשמה. להפסיק בכל זאת?')) return;
       }
       const newEntry = {
         id: 'e_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
         date: ymd(startDate),
-        hours: Math.round(hours * 100) / 100,
+        hours: elapsedMinutes / 60,
         start: fmtTime24(startDate),
-        end: fmtTime24(now),
+        end: fmtTime24(endDate),
         note: '',
         mode: 'range',
         location: location || activePunch.location || DEFAULT_LOCATION,

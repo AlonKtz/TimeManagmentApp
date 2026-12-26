@@ -56,7 +56,9 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
     const newEntry = {
       id: editingId || 'e_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
       date,
-      hours: Math.round(computedHours * 100) / 100,
+      hours: mode === 'range'
+        ? Math.round(computedHours * 60) / 60
+        : Math.round(computedHours * 100) / 100,
       start, end,
       note: note.trim(),
       mode, location,
