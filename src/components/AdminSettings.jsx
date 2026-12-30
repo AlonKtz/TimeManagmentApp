@@ -581,7 +581,7 @@ export default function AdminSettings({ settings, setSettings, users, currentUse
                     <td style={{ color: 'var(--text-muted)' }} dir="ltr">{u.email}</td>
                     <td>
                       {u.role === 'admin'
-                        ? <span className="pill2 warning">מנהל</span>
+                        ? <span className="pill2 warning">Founder</span>
                         : <span className="pill2 muted">עובד</span>}
                     </td>
                     <td style={{ color: 'var(--text-muted)' }}>

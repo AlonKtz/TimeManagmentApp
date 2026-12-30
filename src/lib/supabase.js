@@ -1,5 +1,5 @@
-import { buildSelectQuery, validateBody, validateConflictColumns, validateDeleteList, validateMatch, validateTable } from './restQuery';
-import { validateRpcArgs } from './rpcValidation';
+import { buildSelectQuery, validateBody, validateConflictColumns, validateDeleteList, validateMatch, validateTable } from './restQuery.js';
+import { validateRpcArgs } from './rpcValidation.js';
 
 const SUPABASE_URL = 'https://yxmbammlzweasjvpouqn.supabase.co';
 const SUPABASE_ANON =
@@ -10,6 +10,11 @@ const sb = {
   _url: SUPABASE_URL,
   _key: SUPABASE_ANON,
   _token: null, // set after login
+  _requestTimeoutMs: 12000,
+  _readCacheTtlMs: 500,
+  _readCache: new Map(),
+  _readInflight: new Map(),
+  _lastClientErrorAt: 0,
 
   headers(extra = {}) {
     const h = {
@@ -21,32 +26,45 @@ const sb = {
     return h;
   },
 
-  // ── Perf logging ──────────────────────────────────────────────────────────
-  // Times a request and, if it exceeds the threshold, records a perf_log row
-  // (fire-and-forget) so the QA bot can report slow queries in the last 24h.
+  // ── Request guardrails ────────────────────────────────────────────────────
   _slowMs: 2500,
   async _req(label, url, opts) {
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
     const t0 = now();
-    const r = await fetch(url, opts);
-    const ms = Math.round(now() - t0);
-    if (ms > this._slowMs) this._logSlow(label, ms);
-    return r;
-  },
-  _logSlow(label, ms) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this._requestTimeoutMs);
     try {
-      // Raw fetch (not _req) → never recurses; never awaited → never blocks.
-      fetch(`${this._url}/rest/v1/perf_log`, {
-        method: 'POST',
-        headers: this.headers({ Prefer: 'return=minimal' }),
-        body: JSON.stringify({ label, duration_ms: ms }),
-      }).catch(() => {});
-    } catch { /* logging must never throw */ }
+      const r = await fetch(url, { ...opts, signal: controller.signal });
+      const ms = Math.round(now() - t0);
+      if (ms > this._slowMs) console.warn('[timey] slow request', { operation: label, durationMs: ms, status: r.status });
+      if (!r.ok && (r.status === 429 || r.status >= 500)) this._reportClientError(label, 'http', r.status);
+      return r;
+    } catch (error) {
+      const kind = error?.name === 'AbortError' ? 'timeout' : 'network';
+      this._reportClientError(label, kind, null);
+      throw new Error(kind === 'timeout' ? 'Request timed out. Please try again.' : 'Network request failed. Check your connection and try again.');
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+  _reportClientError(operation, kind, status) {
+    // Avoid recursive logging and never send raw error text, URLs, or user data.
+    if (!this._token || Date.now() - this._lastClientErrorAt < 60000) return;
+    this._lastClientErrorAt = Date.now();
+    const safeOperation = String(operation).replace(/[^a-z0-9_. -]/gi, '').slice(0, 48) || 'request';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    fetch(`${this._url}/rest/v1/rpc/log_client_error`, {
+      method: 'POST',
+      headers: this.headers({ Prefer: 'return=minimal' }),
+      body: JSON.stringify({ p_operation: safeOperation, p_kind: kind, p_status: status }),
+      signal: controller.signal,
+    }).catch(() => {}).finally(() => clearTimeout(timer));
   },
 
   // ── Auth ────────────────────────────────────────────────────────────────
   async signUp(email, password, name) {
-    const r = await fetch(`${this._url}/auth/v1/signup`, {
+    const r = await this._req('auth signup', `${this._url}/auth/v1/signup`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ email, password, data: { name } }),
@@ -54,7 +72,7 @@ const sb = {
     return r.json();
   },
   async signIn(email, password) {
-    const r = await fetch(`${this._url}/auth/v1/token?grant_type=password`, {
+    const r = await this._req('auth sign in', `${this._url}/auth/v1/token?grant_type=password`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ email, password }),
@@ -62,14 +80,18 @@ const sb = {
     return r.json();
   },
   async signOut() {
-    await fetch(`${this._url}/auth/v1/logout`, {
-      method: 'POST',
-      headers: this.headers(),
-    });
-    this._token = null;
+    try {
+      await this._req('auth sign out', `${this._url}/auth/v1/logout`, {
+        method: 'POST',
+        headers: this.headers(),
+      });
+    } finally {
+      this._token = null;
+      this._clearReadCache();
+    }
   },
   async refreshSession(refreshToken) {
-    const r = await fetch(`${this._url}/auth/v1/token?grant_type=refresh_token`, {
+    const r = await this._req('auth refresh session', `${this._url}/auth/v1/token?grant_type=refresh_token`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ refresh_token: refreshToken }),
@@ -78,7 +100,7 @@ const sb = {
   },
   async getUser() {
     if (!this._token) return null;
-    const r = await fetch(`${this._url}/auth/v1/user`, { headers: this.headers() });
+    const r = await this._req('auth get user', `${this._url}/auth/v1/user`, { headers: this.headers() });
     if (!r.ok) return null;
     return r.json();
   },
@@ -89,7 +111,7 @@ const sb = {
     const currentUser = await this.getUser();
     if (!currentUser?.id) throw new Error('Could not load authenticated user');
     const data = { ...(currentUser.user_metadata || {}), job_title: title };
-    const r = await fetch(`${this._url}/auth/v1/user`, {
+    const r = await this._req('auth update job title', `${this._url}/auth/v1/user`, {
       method: 'PUT',
       headers: this.headers(),
       body: JSON.stringify({ data }),
@@ -102,18 +124,51 @@ const sb = {
   },
 
   // ── Generic REST helpers ─────────────────────────────────────────────────
-  async select(table, query = {}) {
+  async select(table, query = {}, options = {}) {
     validateTable(table);
     const params = buildSelectQuery(table, query);
     const suffix = params ? `?${params}` : '';
-    const r = await this._req(`select ${table}`, `${this._url}/rest/v1/${table}${suffix}`, {
-      headers: this.headers({ Prefer: 'return=representation' }),
+    const url = `${this._url}/rest/v1/${table}${suffix}`;
+    const range = options.range;
+    const headers = this.headers({
+      Prefer: 'return=representation',
+      ...(range ? { Range: `${range.from}-${range.to}`, 'Range-Unit': 'items' } : {}),
     });
-    if (!r.ok) {
-      const e = await r.json();
-      throw new Error(e.message || r.status);
+    const cacheKey = `${url}|${range ? `${range.from}-${range.to}` : ''}|${this._token || 'anon'}`;
+    const clone = (value) => (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
+    if (!options.noCache) {
+      const cached = this._readCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) return clone(cached.value);
+      const pending = this._readInflight.get(cacheKey);
+      if (pending) return clone(await pending);
     }
-    return r.json();
+    const request = (async () => {
+      const r = await this._req(`select ${table}`, url, { headers });
+      if (!r.ok) throw new Error(`Request failed (${r.status}). Please try again.`);
+      const rows = await r.json();
+      if (!Array.isArray(rows)) throw new Error('Unexpected response from server. Please try again.');
+      if (!options.noCache) this._readCache.set(cacheKey, { value: rows, expiresAt: Date.now() + this._readCacheTtlMs });
+      return rows;
+    })();
+    if (!options.noCache) this._readInflight.set(cacheKey, request);
+    try {
+      return clone(await request);
+    } finally {
+      if (this._readInflight.get(cacheKey) === request) this._readInflight.delete(cacheKey);
+    }
+  },
+  async selectAll(table, query = {}, pageSize = 500) {
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 1000) throw new TypeError('Invalid page size');
+    const rows = [];
+    for (let from = 0; from < 50000; from += pageSize) {
+      const page = await this.select(table, query, { range: { from, to: from + pageSize - 1 }, noCache: true });
+      rows.push(...page);
+      if (page.length < pageSize) return rows;
+    }
+    throw new Error('This result is too large to load at once. Narrow the date range and try again.');
+  },
+  _clearReadCache() {
+    this._readCache.clear();
   },
   // Call the small, explicitly validated set of database functions used by
   // authenticated profile maintenance.
@@ -125,8 +180,7 @@ const sb = {
       body: JSON.stringify(args),
     });
     if (!r.ok) {
-      const e = await r.json().catch(() => ({}));
-      throw new Error(e.message || r.status);
+      throw new Error(`Request failed (${r.status}). Please try again.`);
     }
     return r.json();
   },
@@ -141,9 +195,9 @@ const sb = {
       body: JSON.stringify(body),
     });
     if (!r.ok) {
-      const e = await r.json();
-      throw new Error(e.message || r.status);
+      throw new Error(`Save failed (${r.status}). Please try again.`);
     }
+    this._clearReadCache();
     return r.json();
   },
   async update(table, body, matchCol, matchVal) {
@@ -159,9 +213,9 @@ const sb = {
       }
     );
     if (!r.ok) {
-      const e = await r.json();
-      throw new Error(e.message || r.status);
+      throw new Error(`Update failed (${r.status}). Please try again.`);
     }
+    this._clearReadCache();
     return r.json();
   },
   async delete(table, matchCol, matchVal) {
@@ -172,9 +226,9 @@ const sb = {
       { method: 'DELETE', headers: this.headers() }
     );
     if (!r.ok) {
-      const e = await r.json();
-      throw new Error(e.message || r.status);
+      throw new Error(`Delete failed (${r.status}). Please try again.`);
     }
+    this._clearReadCache();
   },
   async deleteMulti(table, col, vals) {
     if (!vals.length) return;
@@ -186,9 +240,9 @@ const sb = {
       headers: this.headers(),
     });
     if (!r.ok) {
-      const e = await r.json();
-      throw new Error(e.message || r.status);
+      throw new Error(`Delete failed (${r.status}). Please try again.`);
     }
+    this._clearReadCache();
   },
   async updateProfile(userId, data) {
     return this.update('profiles', data, 'id', userId);
@@ -197,7 +251,7 @@ const sb = {
   // Returns server UTC time via response Date header (immune to client clock drift)
   async serverTime() {
     try {
-      const r = await fetch(`${this._url}/rest/v1/`, {
+      const r = await this._req('server time', `${this._url}/rest/v1/`, {
         method: 'HEAD',
         headers: { apikey: this._key },
       });

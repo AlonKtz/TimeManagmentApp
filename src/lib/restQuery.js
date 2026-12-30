@@ -107,8 +107,11 @@ export function validateConflictColumns(table, columns) {
 export function validateBody(table, body) {
   tableColumns(table);
   const allowed = TABLE_WRITE_COLUMNS[table] || TABLE_COLUMNS[table];
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new TypeError('Invalid request body');
-  if (Object.keys(body).some((key) => !allowed.has(key))) throw new TypeError('Unsupported body column');
+  const bodies = Array.isArray(body) ? body : [body];
+  if (!bodies.length || bodies.some((item) => !item || typeof item !== 'object' || Array.isArray(item))) {
+    throw new TypeError('Invalid request body');
+  }
+  if (bodies.some((item) => Object.keys(item).some((key) => !allowed.has(key)))) throw new TypeError('Unsupported body column');
 }
 
 export function validateMatch(table, column, value) {

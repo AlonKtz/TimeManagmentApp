@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { HEB_DAYS, HEB_MONTHS, DEFAULT_LOCATION } from '../constants';
 import { ymd, parseYmd, fmtHours, timeStrToHours } from '../utils/date';
 import { getPersonalRangeStats, isDayOffEntry, leaveKindOf, LEAVE_TYPES } from '../utils/business';
@@ -23,6 +23,9 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
   const [monthOffset, setMonthOffset] = useState(0);
   const [formOpen, setFormOpen]   = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [importing, setImporting] = useState(false);
   const [pendingDuplicate, setPendingDuplicate] = useState(null); // { warning, save }
   const [pendingDelete, setPendingDelete] = useState(null);
   const [undoEntry, setUndoEntry] = useState(null);
@@ -35,7 +38,7 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
     setEditingId(null); setMode('range');
   };
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     let computedHours = 0;
     let start = null, end = null;
@@ -67,11 +70,20 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
       ? userEntries.map((x) => x.id === editingId ? newEntry : x)
       : [...userEntries, newEntry];
 
-    const save = () => {
-      setEntries({ ...entries, [user.id]: next });
-      setFlash(editingId ? 'הרישום עודכן' : 'הרישום נוסף');
-      setTimeout(() => setFlash(''), 2000);
-      resetForm();
+    const save = async () => {
+      if (savingRef.current) return;
+      savingRef.current = true;
+      setSaving(true);
+      setFlash('');
+      try {
+        const result = await setEntries({ ...entries, [user.id]: next });
+        if (result?.ok === false) throw new Error(result.error || 'השמירה נכשלה');
+        setFlash(editingId ? 'הרישום עודכן' : 'הרישום נוסף');
+        setTimeout(() => setFlash(''), 2500);
+        resetForm();
+      } catch (err) {
+        setFlash(err?.message || 'השמירה נכשלה. נסה שוב.');
+      } finally { savingRef.current = false; setSaving(false); }
     };
     // New entry on a day that already has one → explicit confirmation first.
     // Editing an existing entry never warns.
@@ -96,10 +108,11 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
 
   const deleteEntry = (id) => setPendingDelete(id);
 
-  const confirmDeleteEntry = () => {
+  const confirmDeleteEntry = async () => {
     const userEntries = entries[user.id] || [];
     const removed = userEntries.find((x) => x.id === pendingDelete);
-    setEntries({ ...entries, [user.id]: userEntries.filter((x) => x.id !== pendingDelete) });
+    const result = await setEntries({ ...entries, [user.id]: userEntries.filter((x) => x.id !== pendingDelete) });
+    if (result?.ok === false) return;
     if (editingId === pendingDelete) resetForm();
     setPendingDelete(null);
     if (removed) {
@@ -111,6 +124,8 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
   // ── Bulk import (CSV / Excel) ──────────────────────────────────────────
   const onImportFile = async (file) => {
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { alert('הקובץ גדול מדי. הגודל המרבי הוא 10MB.'); return; }
+    setImporting(true);
     try {
       let rows;
       if (/\.csv$/i.test(file.name)) {
@@ -125,18 +140,20 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
           rows.push(row.values.slice(1).map((v) => (v && typeof v === 'object' && 'result' in v ? v.result : v)));
         });
       }
+      if (rows.length > 20000) throw new Error('הקובץ כולל יותר מ־20,000 שורות. פצל אותו לקבצים קטנים יותר.');
       const result = rowsToEntries(rows, entries[user.id] || []);
       setImportPreview({ ...result, fileName: file.name });
     } catch (err) {
       console.error('[entries] import parse failed:', err);
-      alert('קריאת הקובץ נכשלה. ודא שזה קובץ CSV או Excel תקין.');
-    }
+      alert(err?.message || 'קריאת הקובץ נכשלה. ודא שזה קובץ CSV או Excel תקין.');
+    } finally { setImporting(false); }
   };
 
-  const confirmImport = () => {
+  const confirmImport = async () => {
     if (!importPreview?.entries.length) return;
     const userEntries = entries[user.id] || [];
-    setEntries({ ...entries, [user.id]: [...userEntries, ...importPreview.entries] });
+    const result = await setEntries({ ...entries, [user.id]: [...userEntries, ...importPreview.entries] });
+    if (result?.ok === false) { setFlash(result.error || 'הייבוא נכשל. נסה שוב.'); return; }
     setFlash(`יובאו ${importPreview.entries.length} רישומים`);
     setTimeout(() => setFlash(''), 3000);
     setImportPreview(null);
@@ -217,6 +234,7 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
           )}
 
           <form onSubmit={submit}>
+            {flash && <div role="status" aria-live="polite" style={{ marginBottom: 12, color: flash.includes('נכשל') ? 'var(--danger)' : 'var(--success)' }}>{flash}</div>}
             <div className="form-row2">
               <div className="field">
                 <label className="field-label">תאריך</label>
@@ -308,8 +326,8 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
               {editingId && (
                 <button type="button" className="btn2 ghost" onClick={resetForm}>ביטול</button>
               )}
-              <button type="submit" className="btn2 primary">
-                <IPlus /> {editingId ? 'שמירת רישום' : 'הוספת רישום'}
+              <button type="submit" className="btn2 primary" disabled={saving}>
+                <IPlus /> {saving ? 'שומר…' : editingId ? 'שמירת רישום' : 'הוספת רישום'}
               </button>
             </div>
           </form>
@@ -345,8 +363,8 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
             >
               <IDownload width="15" height="15" /> {exporting ? 'מייצא…' : 'ייצוא לאקסל'}
             </button>
-            <label className="btn2 ghost" style={{ cursor: 'pointer' }} title="ייבוא רישומים מקובץ CSV או Excel">
-              ייבוא
+            <label className="btn2 ghost" style={{ cursor: importing ? 'wait' : 'pointer', opacity: importing ? 0.65 : 1 }} title="ייבוא רישומים מקובץ CSV או Excel">
+              {importing ? 'קורא קובץ…' : 'ייבוא'}
               <input type="file" accept=".csv,.xlsx,.xls" style={{ display: 'none' }}
                      onChange={(e) => { onImportFile(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
@@ -486,10 +504,10 @@ export default function EntriesTab({ user, entries, setEntries, settings }) {
       {undoEntry && (
         <UndoToast
           message="הרישום נמחק"
-          onUndo={() => {
+          onUndo={async () => {
             const userEntries = entries[user.id] || [];
             if (!userEntries.some((x) => x.id === undoEntry.id)) {
-              setEntries({ ...entries, [user.id]: [...userEntries, undoEntry] });
+              await setEntries({ ...entries, [user.id]: [...userEntries, undoEntry] });
             }
             setUndoEntry(null);
           }}

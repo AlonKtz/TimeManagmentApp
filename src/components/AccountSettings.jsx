@@ -111,7 +111,7 @@ export default function AccountSettings({ user, auth, settings }) {
           <h2>{user.name}</h2>
           <div className="role" dir="ltr" style={{ textAlign: 'right' }}>{user.email}</div>
           <div className="stats">
-            <div><b>{user.role === 'admin' ? 'מנהל' : 'עובד'}</b>הרשאה</div>
+            <div><b>{user.role === 'admin' ? 'Founder' : 'עובד'}</b>הרשאה</div>
             <div><b>{savedPct}%</b>אחוז משרה</div>
             {user.createdAt && (
               <div><b>{new Date(user.createdAt).toLocaleDateString('he-IL')}</b>הצטרפת למערכת</div>
