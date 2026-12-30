@@ -48,12 +48,14 @@ export default function App() {
   // leave kept as { [userId]: [{ date, kind }] } for DaysOff + Dashboard display
   const [daysOff, setDaysOffState] = useState({});
   const [dataLoaded, setDataLoaded] = useState(false);
+  const [dataError, setDataError] = useState('');
   const [updateBuildId, setUpdateBuildId] = useState(null); // set when a newer deploy is live
 
   // Refs to avoid stale closures inside async callbacks
   const entriesRef  = useRef([]);
   const daysOffRef  = useRef({});
   const settingsRef = useRef(DEFAULT_SETTINGS);
+  const punchActionRef = useRef(false);
   useEffect(() => { entriesRef.current  = entries;  }, [entries]);
   useEffect(() => { daysOffRef.current  = daysOff;  }, [daysOff]);
   useEffect(() => { settingsRef.current = settings; }, [settings]);
@@ -72,6 +74,7 @@ export default function App() {
       setDaysOffState({});
       setActivePunchState(null);
       setDataLoaded(false);
+      setDataError('');
       return;
     }
 
@@ -81,10 +84,11 @@ export default function App() {
       try {
         // loadEntries also derives daysOff — no separate loadDaysOff needed
         await Promise.all([loadEntries(), loadSettings(), loadPunchState()]);
+        if (!cancelled) setDataLoaded(true);
       } catch (e) {
         console.error('[app] initial load error:', e);
+        if (!cancelled) setDataError('לא הצלחנו לטעון את הנתונים. בדוק את החיבור ונסה שוב.');
       }
-      if (!cancelled) setDataLoaded(true);
 
       // Admin: pre-load user list
       if (user.role === 'admin') auth.loadUsers();
@@ -97,7 +101,7 @@ export default function App() {
   // ── Real-time subscription ────────────────────────────────────────────────
   useEffect(() => {
     if (!user) return;
-    const unsub = sb.subscribe(user.id, () => loadEntries());
+    const unsub = sb.subscribe(user.id, () => loadEntries().catch(() => {}));
     return unsub;
   }, [user?.id]);
 
@@ -132,9 +136,9 @@ export default function App() {
         }
       }
 
-      loadEntries();
-      loadSettings();
-      loadPunchState();
+      loadEntries().catch(() => {});
+      loadSettings().catch(() => {});
+      loadPunchState().catch(() => {});
       touchLastActive(user.id);
     };
 
@@ -149,8 +153,8 @@ export default function App() {
     const onFocus = () => {
       if (Date.now() - lastFocus < 8000) return;
       lastFocus = Date.now();
-      loadEntries();
-      loadPunchState();
+      loadEntries().catch(() => {});
+      loadPunchState().catch(() => {});
       touchLastActive(user.id);
     };
     window.addEventListener('focus', onFocus);
@@ -162,9 +166,9 @@ export default function App() {
   const loadEntries = async () => {
     if (!user) return;
     try {
-      const rows = await sb.select(
+      const rows = await sb.selectAll(
         'time_entries',
-        { user_id: { eq: user.id }, order: 'date.desc,created_at.desc' }
+        { user_id: { eq: user.id }, order: 'date.desc,created_at.desc' }, 500
       );
       const normalized = rows.map(normalizeEntry);
       setEntriesState(normalized);
@@ -175,6 +179,7 @@ export default function App() {
       setDaysOffState({ [user.id]: leaveItems });
     } catch (e) {
       console.error('[app] loadEntries:', e);
+      throw e;
     }
   };
 
@@ -205,6 +210,7 @@ export default function App() {
       });
     } catch (e) {
       console.error('[app] loadSettings:', e);
+      throw e;
     }
   };
 
@@ -231,9 +237,9 @@ export default function App() {
 
   // entriesByUser = { [userId]: [...] }  (EntriesTab's interface)
   const setEntries = async (entriesByUser) => {
-    if (!user) return;
+    if (!user) return { ok: false, error: 'המשתמש לא מחובר' };
     const next = entriesByUser[user.id] || [];
-    await saveEntries(next);
+    return saveEntries(next);
   };
 
   const saveEntries = async (nextEntries) => {
@@ -244,10 +250,7 @@ export default function App() {
     const nextIds    = new Set(nextEntries.map((e) => e.id));
 
     // Delete removed entries
-    for (const id of [...currentIds].filter((id) => !nextIds.has(id))) {
-      try { await sb.delete('time_entries', 'id', id); }
-      catch (err) { console.error('[app] delete entry:', err); }
-    }
+    const removedIds = [...currentIds].filter((id) => !nextIds.has(id));
 
     // Upsert new or changed entries
     const toUpsert = nextEntries.filter(
@@ -255,11 +258,8 @@ export default function App() {
         !currentIds.has(e.id) ||
         JSON.stringify(e) !== JSON.stringify(prevEntries.find((x) => x.id === e.id))
     );
-    for (const e of toUpsert) {
-      try {
-        await sb.upsert(
-          'time_entries',
-          {
+    try {
+      const rows = toUpsert.map((e) => ({
             id: e.id,
             user_id: user.id,
             date: e.date,
@@ -271,33 +271,30 @@ export default function App() {
             location: e.location || DEFAULT_LOCATION,
             via_punch: e.viaPunch || false,
             created_at: e.createdAt || new Date().toISOString(),
-          },
-          'id'
-        );
-      } catch (err) {
-        // First fall-back: retry without the `mode` field (some schemas reject custom modes)
-        console.warn('[app] upsert with mode failed, retrying without mode:', err?.message);
-        try {
-          await sb.upsert(
-            'time_entries',
-            {
-              id: e.id,
-              user_id: user.id,
-              date: e.date,
-              hours: e.hours,
-              start_time: e.start || null,
-              end_time: e.end || null,
-              note: e.note || '',
-              location: e.location || DEFAULT_LOCATION,
-              via_punch: e.viaPunch || false,
-              created_at: e.createdAt || new Date().toISOString(),
-            },
-            'id'
-          );
-        } catch (err2) {
-          console.error('[app] upsert entry FAILED entirely:', err2);
-        }
+      }));
+      const tasks = [];
+      for (let i = 0; i < rows.length; i += 100) {
+        const batch = rows.slice(i, i + 100);
+        tasks.push(() => sb.upsert('time_entries', batch, 'id'));
       }
+      for (let i = 0; i < removedIds.length; i += 100) {
+        const batch = removedIds.slice(i, i + 100);
+        tasks.push(() => sb.deleteMulti('time_entries', 'id', batch));
+      }
+      const writes = [];
+      for (let i = 0; i < tasks.length; i += 4) {
+        writes.push(...await Promise.allSettled(tasks.slice(i, i + 4).map((task) => task())));
+      }
+      if (writes.some((result) => result.status === 'rejected')) {
+        throw writes.find((result) => result.status === 'rejected').reason;
+      }
+      setDataError('');
+      return { ok: true };
+    } catch (err) {
+      console.error('[app] save entries failed:', err);
+      try { await loadEntries(); } catch {}
+      setDataError('השמירה נכשלה. הנתונים עודכנו מחדש מהשרת; נסה שוב.');
+      return { ok: false, error: 'השמירה נכשלה. נסה שוב.' };
     }
   };
 
@@ -411,6 +408,9 @@ export default function App() {
   const setActivePunch = (v) => { savePunch(v); setActivePunchState(v); };
 
   const handlePunch = async ({ action, location }) => {
+    if (punchActionRef.current) return;
+    punchActionRef.current = true;
+    try {
     if (action === 'start') {
       if (activePunch) return;
       const now = await sb.serverTime();
@@ -441,6 +441,7 @@ export default function App() {
       try { await sb.updateProfile(user.id, { punch_state: null }); } catch {}
       await saveEntries([...entries, newEntry]);
     }
+    } finally { punchActionRef.current = false; }
   };
 
   // Close a forgotten punch with an explicit end time (same entry shape as
@@ -496,6 +497,10 @@ export default function App() {
   }
 
   if (!dataLoaded) {
+    if (dataError) return <div role="alert" style={{ margin: '12vh auto', maxWidth: 520, padding: 24, textAlign: 'center' }}>
+      <h2>לא ניתן לטעון את Timey</h2><p>{dataError}</p>
+      <button className="btn2 primary" onClick={() => { setDataError(''); setDataLoaded(false); Promise.all([loadEntries(), loadSettings(), loadPunchState()]).then(() => setDataLoaded(true)).catch(() => setDataError('הטעינה נכשלה שוב. נסה מאוחר יותר.')); }}>נסה שוב</button>
+    </div>;
     return <LoadingSpinner />;
   }
 
@@ -514,6 +519,7 @@ export default function App() {
       <GradDefs />
       <div className="app-shell">
         <main className="app-main">
+          {dataError && <div role="alert" style={{ margin: '10px 16px', padding: 12, borderRadius: 10, background: 'var(--danger-soft)', color: 'var(--danger)' }}>{dataError}</div>}
           <div className="page-wrap page-enter" key={tab}>
             <Suspense fallback={<div role="status" aria-live="polite" style={{ padding: 16 }}>טוען מסך…</div>}>
               {tab === 'dashboard' && (

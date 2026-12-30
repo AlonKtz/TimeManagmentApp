@@ -1,0 +1,34 @@
+name: Uptime Monitor
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime-monitor
+  cancel-in-progress: true
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check production endpoints and alert on failure
+        id: checks
+        continue-on-error: true
+        env:
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_TO: ${{ vars.QA_EMAIL_TO || 'alonkatz135@gmail.com' }}
+        run: python3 .github/scripts/uptime_monitor.py
+      - name: Fail monitor when a production endpoint is unhealthy
+        if: always()
+        run: |
+          if [ "${{ steps.checks.outcome }}" != "success" ]; then
+            echo "One or more production endpoints failed. See the check output and alert email."
+            exit 1
+          fi
