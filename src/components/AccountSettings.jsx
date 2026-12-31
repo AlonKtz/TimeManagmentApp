@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { IPencil } from './icons';
 import { HEB_DAYS, DEFAULT_SETTINGS, JOB_TITLES } from '../constants';
 
@@ -18,7 +18,10 @@ function sameDays(a, b) {
   return true;
 }
 
-export default function AccountSettings({ user, auth, settings }) {
+export default function AccountSettings({ user, auth, settings, activePunch = null }) {
+  const [workMode, setWorkMode] = useState(user.workMode || 'monthly');
+  const [workModeFlash, setWorkModeFlash] = useState('');
+  const [savingWorkMode, setSavingWorkMode] = useState(false);
   const savedPct = user.jobPercent ?? 100;
   const isCustom = savedPct !== 100 && savedPct !== 50;
   const [selectedPreset, setSelectedPreset] = useState(isCustom ? null : savedPct);
@@ -39,6 +42,8 @@ export default function AccountSettings({ user, auth, settings }) {
     4: initialHours[4] ?? 0,
   }));
   const [hoursFlash, setHoursFlash] = useState('');
+
+  useEffect(() => setWorkMode(user.workMode || 'monthly'), [user.workMode]);
 
   const weeklySum = useMemo(() =>
     [0, 1, 2, 3, 4].reduce((s, k) => s + (Number(hours[k]) || 0), 0),
@@ -95,6 +100,20 @@ export default function AccountSettings({ user, auth, settings }) {
     setTimeout(() => setJobTitleFlash(''), 3000);
   };
 
+  const saveWorkMode = async () => {
+    if (savingWorkMode || workMode === user.workMode) return;
+    if (activePunch) {
+      setWorkModeFlash('סגור קודם את שעון הנוכחות הפעיל, ואז אפשר לשנות סוג העסקה.');
+      return;
+    }
+    setSavingWorkMode(true);
+    const saved = await auth.updateWorkMode({ userId: user.id, workMode });
+    setSavingWorkMode(false);
+    setWorkModeFlash(saved
+      ? 'סוג ההעסקה עודכן. התפריט והמסכים הותאמו למצב החדש.'
+      : 'שמירת סוג ההעסקה נכשלה. נסה שוב.');
+  };
+
   return (
     <div>
       <div className="topbar2">
@@ -112,11 +131,29 @@ export default function AccountSettings({ user, auth, settings }) {
           <div className="role" dir="ltr" style={{ textAlign: 'right' }}>{user.email}</div>
           <div className="stats">
             <div><b>{user.role === 'admin' ? 'Founder' : 'עובד'}</b>הרשאה</div>
-            <div><b>{savedPct}%</b>אחוז משרה</div>
+            <div><b>{user.workMode === 'hourly' ? 'שעתי' : `${savedPct}%`}</b>{user.workMode === 'hourly' ? 'סוג העסקה' : 'אחוז משרה'}</div>
             {user.createdAt && (
               <div><b>{new Date(user.createdAt).toLocaleDateString('he-IL')}</b>הצטרפת למערכת</div>
             )}
           </div>
+        </div>
+      </div>
+
+      <div className="card2" style={{ marginTop: 16 }}>
+        <div className="card2-title"><h3>סוג העסקה וממשק</h3></div>
+        {workModeFlash && <div role="status" style={{ color: workModeFlash.startsWith('סוג ההעסקה') ? 'var(--success)' : 'var(--danger)', marginBottom: 12, fontSize: 13 }}>{workModeFlash}</div>}
+        <label className="field-label" htmlFor="work-mode">בחר את סוג ההעסקה</label>
+        <select id="work-mode" value={workMode} onChange={(event) => { setWorkMode(event.target.value); setWorkModeFlash(''); }} disabled={savingWorkMode || !!activePunch}>
+          <option value="monthly">עובד חודשי — יעד שעות ונוכחות</option>
+          <option value="hourly">עובד שעתי — משמרות, מטופלות ותגמולים</option>
+        </select>
+        <div style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 8, marginBottom: 12 }}>
+          הבחירה משנה את מסך הבית ואת תפריט העבודה. רישומים קיימים נשמרים. היעדרויות וסיכומים נשארים זמינים בשני המצבים.
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button type="button" className="btn2 primary" onClick={saveWorkMode} disabled={savingWorkMode || workMode === user.workMode || !!activePunch}>
+            {savingWorkMode ? 'שומר…' : 'שמירת סוג העסקה'}
+          </button>
         </div>
       </div>
 
@@ -146,6 +183,7 @@ export default function AccountSettings({ user, auth, settings }) {
         </div>
       </div>
 
+      {user.workMode !== 'hourly' && <>
       {/* ===== Job percent card ===== */}
       <div className="card2" style={{ marginTop: 16 }}>
         <div className="card2-title">
@@ -327,6 +365,7 @@ export default function AccountSettings({ user, auth, settings }) {
           </button>
         </div>
       </div>
+      </>}
     </div>
   );
 }

@@ -100,6 +100,40 @@ export function getHourlyMonthSummary(shifts, bonusTiers, fallbackShiftHours = 8
   };
 }
 
+export function getHourlyQuarterSummaries(shifts, year, monthlyGoalWorkdays = 22, monthlyBonusReward = 4000, daysOff = []) {
+  const now = new Date();
+  const currentQuarter = Math.floor(now.getMonth() / 3);
+  return Array.from({ length: 4 }, (_, quarterIndex) => {
+    const firstMonth = quarterIndex * 3;
+    const monthKeys = Array.from({ length: 3 }, (_, offset) => `${year}-${String(firstMonth + offset + 1).padStart(2, '0')}`);
+    const quarterShifts = shifts.filter((shift) => monthKeys.includes(String(shift.shift_date || '').slice(0, 7)));
+    const achievedMonths = monthKeys.filter((monthKey) => {
+      const monthShifts = quarterShifts.filter((shift) => String(shift.shift_date || '').startsWith(monthKey));
+      const workdayUnits = monthShifts.reduce((total, shift) => total + (Number(shift.workday_units) || (Number(shift.duration_minutes) || 0) / 480), 0);
+      return workdayUnits >= monthlyGoalWorkdays;
+    }).length;
+    const workdayUnits = quarterShifts.reduce((total, shift) => total + (Number(shift.workday_units) || (Number(shift.duration_minutes) || 0) / 480), 0);
+    const quarterDaysOff = daysOff.filter((leave) => monthKeys.includes(String(leave.date || '').slice(0, 7))).length;
+    return {
+      id: `Q${quarterIndex + 1}`,
+      index: quarterIndex,
+      count: quarterShifts.length,
+      hours: quarterShifts.reduce((total, shift) => total + (Number(shift.duration_minutes) || 0) / 60, 0),
+      workdayUnits,
+      patientCount: quarterShifts.reduce((total, shift) => total + (Number(shift.patient_count) || 0), 0),
+      patientReward: quarterShifts.reduce((total, shift) => total + (Number(shift.patient_reward) || 0), 0),
+      monthlyBonusCount: achievedMonths,
+      monthlyBonusReward: achievedMonths * monthlyBonusReward,
+      daysOff: quarterDaysOff,
+      targetWorkdays: monthlyGoalWorkdays * 3,
+      progress: Math.min(100, (workdayUnits / (monthlyGoalWorkdays * 3)) * 100),
+      state: year < now.getFullYear() ? 'past'
+        : year > now.getFullYear() ? 'future'
+          : quarterIndex === currentQuarter ? 'current' : quarterIndex > currentQuarter ? 'future' : 'past',
+    };
+  });
+}
+
 export function calculatePatientReward({ rule, shiftType, patientCount, durationMinutes }) {
   if (!rule || !rule.shiftTypes.includes(shiftType) || patientCount <= 0 || durationMinutes <= 0) return 0;
   const patientsPerHour = patientCount / (durationMinutes / 60);

@@ -64,3 +64,31 @@ test('monthly Excel export downloads a file', async ({ page }) => {
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/\.xlsx$/);
 });
+
+test('work mode replaces monthly navigation while keeping hourly leave and summaries', async ({ page }) => {
+  await page.getByRole('button', { name: 'החשבון שלי' }).click();
+  const mode = page.getByLabel('בחר את סוג ההעסקה');
+  const originalMode = await mode.inputValue();
+
+  try {
+    await mode.selectOption('hourly');
+    if (originalMode !== 'hourly') await page.getByRole('button', { name: 'שמירת סוג העסקה' }).click();
+
+    await expect(page.getByRole('button', { name: 'סקירה ומשמרות' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'השעות שלי' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'היעדרויות' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'סיכום שעתי' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'היעדרויות' }).click();
+    await expect(page.getByText(/היעדרויות נשמרות בנפרד מהמשמרות/)).toBeVisible();
+    await page.getByRole('button', { name: 'סיכום שעתי' }).click();
+    await expect(page.locator('.topbar2-title')).toHaveText('סיכום שעתי');
+  } finally {
+    await page.getByRole('button', { name: 'החשבון שלי' }).click();
+    const accountMode = page.getByLabel('בחר את סוג ההעסקה');
+    if (await accountMode.inputValue() !== originalMode) {
+      await accountMode.selectOption(originalMode);
+      await page.getByRole('button', { name: 'שמירת סוג העסקה' }).click();
+    }
+  }
+});

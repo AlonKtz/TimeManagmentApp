@@ -13,7 +13,7 @@ const SHORT_MONTHS = ['ינו׳','פבר׳','מרץ','אפר׳','מאי','יונ
 
 const KIND_ORDER = ['vacation', 'sick', 'reserve', 'holiday'];
 
-export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent, settings }) {
+export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent, settings, workMode = 'monthly' }) {
   const [monthOffset, setMonthOffset] = useState(0);
   const [date, setDate]               = useState(ymd(new Date()));
   const [endDate, setEndDate]         = useState('');
@@ -126,7 +126,9 @@ export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent, setti
             </div>
           )}
           <div style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 12 }}>
-            כל היעדרות נספרת כשעות תקן ליום ההוא — כמו משמרת מלאה. הסוג משמש לתיוג בלבד.
+            {workMode === 'hourly'
+              ? 'היעדרויות נשמרות בנפרד מהמשמרות ואינן נספרות כמשמרת או כתגמול מטופלות.'
+              : 'כל היעדרות נספרת כשעות תקן ליום ההוא — כמו משמרת מלאה. הסוג משמש לתיוג בלבד.'}
           </div>
           <form onSubmit={addLeave}>
             <div className="field" style={{ marginBottom: 12 }}>
@@ -246,7 +248,7 @@ export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent, setti
                 </div>
                 <div className="info">
                   <strong>{h.info.note}</strong>
-                  <span>יעד היום: {h.info.hours} ש׳ (במקום תקן רגיל)</span>
+                  {workMode !== 'hourly' && <span>יעד היום: {h.info.hours} ש׳ (במקום תקן רגיל)</span>}
                 </div>
                 <span className="pill2 warning">חג</span>
               </div>

@@ -21,6 +21,7 @@ const AccountSettings = lazy(() => import('./components/AccountSettings'));
 const DaysOff = lazy(() => import('./components/DaysOff'));
 const QuarterlyView = lazy(() => import('./components/QuarterlyView'));
 const HourlyMode = lazy(() => import('./components/HourlyMode'));
+const HourlyQuarterlyView = lazy(() => import('./components/HourlyQuarterlyView'));
 
 // Convert DB time_entries row → app entry format
 function normalizeEntry(r) {
@@ -62,6 +63,10 @@ export default function App() {
   useEffect(() => { settingsRef.current = settings; }, [settings]);
 
   const user = auth.currentUser;
+
+  useEffect(() => {
+    if (user?.workMode === 'hourly' && tab === 'entries') setTab('dashboard');
+  }, [user?.workMode, tab]);
 
   // ── Self-updater: detect when a newer build is deployed ──────────────────
   // Runs regardless of auth so even the login screen can pick up new versions.
@@ -523,7 +528,8 @@ export default function App() {
           {dataError && <div role="alert" style={{ margin: '10px 16px', padding: 12, borderRadius: 10, background: 'var(--danger-soft)', color: 'var(--danger)' }}>{dataError}</div>}
           <div className="page-wrap page-enter" key={tab}>
             <Suspense fallback={<div role="status" aria-live="polite" style={{ padding: 16 }}>טוען מסך…</div>}>
-              {tab === 'dashboard' && (
+              {tab === 'dashboard' && user.workMode === 'hourly' && <HourlyMode user={user} />}
+              {tab === 'dashboard' && user.workMode !== 'hourly' && (
                 <Dashboard
                   user={user}
                   entries={entries}
@@ -537,7 +543,6 @@ export default function App() {
                   daysOff={userDaysOff}
                 />
               )}
-              {tab === 'hourly' && <HourlyMode user={user} />}
               {tab === 'entries' && (
                 <EntriesTab
                   user={user}
@@ -553,18 +558,16 @@ export default function App() {
                   setDaysOff={setDaysOff}
                   settings={settings}
                   jobPercent={user.jobPercent ?? 100}
+                  workMode={user.workMode}
                 />
               )}
               {tab === 'quarterly' && (
-                <QuarterlyView
-                  user={user}
-                  entries={entries}
-                  settings={settings}
-                  daysOff={daysOff}
-                />
+                user.workMode === 'hourly'
+                  ? <HourlyQuarterlyView user={user} daysOff={userDaysOff} />
+                  : <QuarterlyView user={user} entries={entries} settings={settings} daysOff={daysOff} />
               )}
               {tab === 'account' && (
-                <AccountSettings user={user} auth={auth} settings={settings} />
+                <AccountSettings user={user} auth={auth} settings={settings} activePunch={activePunch} />
               )}
               {tab === 'admin' && user.role === 'admin' && (
                 <AdminSettings

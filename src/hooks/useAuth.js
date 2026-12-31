@@ -4,12 +4,14 @@ import { loadToken, saveToken, savePunch } from '../utils/storage';
 import { touchLastActive } from '../lib/activity';
 import { submitSignup } from '../lib/signup';
 import { JOB_TITLES } from '../constants';
+import { normalizeWorkMode } from '../utils/workMode';
 
 // Map DB profile row (snake_case) → app-friendly object
 function normalizeProfile(p, authUser = null) {
   return {
     ...p,
     jobPercent: p.job_percent ?? 100,
+    workMode: normalizeWorkMode(p.work_mode),
     customDailyHours: p.custom_daily_hours || null,   // {0:9,1:9,...} or null
     jobTitle: p.job_title || authUser?.user_metadata?.job_title || '',
     username: p.email,        // compat alias (shown in account/admin UI)
@@ -201,6 +203,19 @@ export function useAuth() {
     }
   };
 
+  const updateWorkMode = async ({ userId, workMode }) => {
+    const mode = normalizeWorkMode(workMode);
+    if (mode !== workMode) return false;
+    try {
+      await sb.updateProfile(userId, { work_mode: mode });
+      setCurrentUser((u) => u ? { ...u, workMode: mode, work_mode: mode } : u);
+      return true;
+    } catch (e) {
+      console.error('[auth] updateWorkMode:', e);
+      return false;
+    }
+  };
+
   // No-ops kept for component interface compat (no pending approval in Supabase)
   const approveUser = () => {};
   const rejectUser  = () => {};
@@ -218,6 +233,7 @@ export function useAuth() {
     updateJobPercent,
     updateCustomHours,
     updateJobTitle,
+    updateWorkMode,
     approveUser,
     rejectUser,
   };

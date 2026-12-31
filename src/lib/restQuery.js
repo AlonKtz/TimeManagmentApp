@@ -1,6 +1,6 @@
 const TABLE_COLUMNS = {
   time_entries: new Set(['id', 'user_id', 'date', 'hours', 'start_time', 'end_time', 'note', 'mode', 'location', 'via_punch', 'created_at']),
-  profiles: new Set(['id', 'email', 'name', 'role', 'created_at', 'punch_state', 'job_percent', 'custom_daily_hours']),
+  profiles: new Set(['id', 'email', 'name', 'role', 'created_at', 'punch_state', 'job_percent', 'custom_daily_hours', 'work_mode']),
   settings: new Set(['key', 'value', 'updated_at']),
   day_overrides: new Set(['date', 'hours', 'note', 'type', 'disabled']),
   hourly_configs: new Set(['user_id', 'shift_definitions', 'service_types', 'patient_bonus_rules', 'monthly_goal_workdays', 'monthly_bonus_reward', 'bonus_tiers', 'updated_at']),
@@ -11,7 +11,7 @@ const TABLE_COLUMNS = {
 // particular, profile.role is read by admin views but must never be writable
 // through generic PostgREST requests from the browser.
 const TABLE_WRITE_COLUMNS = {
-  profiles: new Set(['punch_state', 'job_percent', 'custom_daily_hours']),
+  profiles: new Set(['punch_state', 'job_percent', 'custom_daily_hours', 'work_mode']),
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
