@@ -231,9 +231,9 @@ export default function HourlyMode({ user }) {
               <small>{summary.count} משמרות · משמרת 12 שעות = 1.5 ימים</small>
             </article>
             <article className="hourly-stat">
-              <span>מטופלות החודש</span>
+              <span>מטופלים / לקוחות החודש</span>
               <strong>{summary.patientCount}</strong>
-              <small>תגמול מטופלות: {money(summary.patientReward)}</small>
+              <small>תגמול על מטופלים / לקוחות: {money(summary.patientReward)}</small>
             </article>
             <article className="hourly-stat hourly-stat-bonus">
               <span>בונוס חודשי</span>
@@ -259,7 +259,7 @@ export default function HourlyMode({ user }) {
               <label>סוג בדיקה<select value={serviceType} onChange={(event) => setServiceType(event.target.value)}>
                 {config.serviceTypes.map((service) => <option key={service.id} value={service.id}>{service.label}</option>)}
               </select></label>
-              <label>מספר מטופלות<input type="number" min="0" max="500" step="1" value={patientCount} onChange={(event) => setPatientCount(event.target.value)} placeholder="0" /></label>
+              <label>מספר מטופלים / לקוחות<input type="number" min="0" max="500" step="1" value={patientCount} onChange={(event) => setPatientCount(event.target.value)} placeholder="0" /></label>
               <label>מיקום<select value={location} onChange={(event) => setLocation(event.target.value)}><option value="office">משרד</option><option value="home">בית</option></select></label>
               <label className="hourly-note-field">הערה<input maxLength={300} value={note} onChange={(event) => setNote(event.target.value)} placeholder="אופציונלי" /></label>
               <button className="hourly-primary-button" disabled={savingShift} type="submit">{savingShift ? 'שומר…' : 'הוסף משמרת'}</button>
@@ -279,14 +279,14 @@ export default function HourlyMode({ user }) {
                   <small>{shift.end <= shift.start ? 'מסתיימת ביום הבא' : `${(minutesBetween(shift.start, shift.end) / 60).toFixed(1)} שעות`}</small>
                 </div>)}
               </div>
-              <h3 className="hourly-bonus-heading">סוגי בדיקות ותגמול למטופלת</h3>
+              <h3 className="hourly-bonus-heading">סוגי בדיקות ותגמול למטופלים / לקוחות</h3>
               <div className="hourly-service-list">
                 {config.serviceTypes.map((service) => {
                   const rule = config.patientBonusRules.find((item) => item.serviceType === service.id);
                   return <div className="hourly-service-rule" key={service.id}>
                     <label>שם סוג {service.id === 'type1' ? '1' : '2'}<input maxLength={24} value={service.label} onChange={(event) => updateService(service.id, event.target.value)} /></label>
-                    <label>₪ למטופלת<input type="number" min="0" max="10000" value={rule?.ratePerPatient ?? 0} onChange={(event) => updatePatientRule(service.id, 'ratePerPatient', Number(event.target.value))} /></label>
-                    <label>סף מטופלות לשעה<input type="number" min="0" max="60" value={rule?.minimumPatientsPerHour ?? 0} onChange={(event) => updatePatientRule(service.id, 'minimumPatientsPerHour', Number(event.target.value))} /></label>
+                    <label>₪ למטופל / לקוח<input type="number" min="0" max="10000" value={rule?.ratePerPatient ?? 0} onChange={(event) => updatePatientRule(service.id, 'ratePerPatient', Number(event.target.value))} /></label>
+                    <label>סף מטופלים / לקוחות לשעה<input type="number" min="0" max="60" value={rule?.minimumPatientsPerHour ?? 0} onChange={(event) => updatePatientRule(service.id, 'minimumPatientsPerHour', Number(event.target.value))} /></label>
                     <fieldset><legend>משמרות מזכות</legend>{config.shiftDefinitions.map((shift) => <label className="hourly-rule-shift" key={shift.id}>
                       <input type="checkbox" checked={rule?.shiftTypes.includes(shift.id) || false} onChange={(event) => updatePatientRule(service.id, 'shiftTypes', event.target.checked
                         ? [...new Set([...(rule?.shiftTypes || []), shift.id])]
@@ -309,7 +309,7 @@ export default function HourlyMode({ user }) {
             <div className="hourly-section-heading"><div><span className="hourly-eyebrow">THIS MONTH</span><h2>המשמרות שלי</h2></div><span className="hourly-count-pill">{summary.count} משמרות</span></div>
             {shifts.length ? <div className="hourly-shift-list">{shifts.map((shift) => <article className="hourly-shift-row" key={shift.id}>
               <div className="hourly-shift-date"><strong>{shift.shift_date.slice(8, 10)}</strong><span>{shift.shift_date.slice(5, 7)}</span></div>
-              <div className="hourly-shift-main"><strong>{shiftNames[shift.shift_type] || 'משמרת'} · {serviceNames[shift.service_type] || 'סוג 1'}</strong><span>{timeText(shift.start_time)}–{timeText(shift.end_time)}{shift.ends_next_day ? ' · יום הבא' : ''} · {Number(shift.patient_count) || 0} מטופלות · {money(Number(shift.patient_reward) || 0)} תגמול{shift.note ? ` · ${shift.note}` : ''}</span></div>
+              <div className="hourly-shift-main"><strong>{shiftNames[shift.shift_type] || 'משמרת'} · {serviceNames[shift.service_type] || 'סוג 1'}</strong><span>{timeText(shift.start_time)}–{timeText(shift.end_time)}{shift.ends_next_day ? ' · יום הבא' : ''} · {Number(shift.patient_count) || 0} מטופלים / לקוחות · {money(Number(shift.patient_reward) || 0)} תגמול{shift.note ? ` · ${shift.note}` : ''}</span></div>
               <span className="hourly-location">{shift.location === 'home' ? 'בית' : 'משרד'}</span>
               <strong className="hourly-shift-hours">{(shift.duration_minutes / 60).toFixed(1)} ש׳</strong>
               <button className="hourly-delete" type="button" onClick={() => removeShift(shift)} aria-label="מחק משמרת">×</button>

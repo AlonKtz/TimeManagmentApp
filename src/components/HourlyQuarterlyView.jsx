@@ -65,7 +65,7 @@ export default function HourlyQuarterlyView({ user, daysOff = [] }) {
     <div dir="rtl">
       <div className="topbar2">
         <div className="topbar2-left">
-          <div className="topbar2-eyebrow">משמרות · מטופלות · תגמולים</div>
+          <div className="topbar2-eyebrow">משמרות · מטופלים / לקוחות · תגמולים</div>
           <div className="topbar2-title">סיכום שעתי</div>
         </div>
         <div className="period-nav2" aria-label="בחירת שנה">
@@ -84,8 +84,8 @@ export default function HourlyQuarterlyView({ user, daysOff = [] }) {
               <ReportStat label="משמרות" value={totals.shifts} />
               <ReportStat label="ימי עבודה משוקללים" value={totals.workdays.toFixed(1)} />
               <ReportStat label="שעות" value={totals.hours.toFixed(1)} />
-              <ReportStat label="מטופלות" value={totals.patients} />
-              <ReportStat label="תגמול מטופלות" value={money(totals.patientReward)} />
+              <ReportStat label="מטופלים / לקוחות" value={totals.patients} />
+              <ReportStat label="תגמול על מטופלים / לקוחות" value={money(totals.patientReward)} />
               <ReportStat label="בונוס חודשי שהושג" value={money(totals.monthlyBonus)} />
             </div>
             <p className="hourly-report-note">ימי חופש והיעדרות: {totals.daysOff}. הם מוצגים בנפרד ולא נספרים כמשמרות או כתגמול.</p>
@@ -103,8 +103,8 @@ export default function HourlyQuarterlyView({ user, daysOff = [] }) {
                 <dl className="hourly-report-details">
                   <div><dt>משמרות</dt><dd>{quarter.count}</dd></div>
                   <div><dt>שעות</dt><dd>{quarter.hours.toFixed(1)}</dd></div>
-                  <div><dt>מטופלות</dt><dd>{quarter.patientCount}</dd></div>
-                  <div><dt>תגמול מטופלות</dt><dd>{money(quarter.patientReward)}</dd></div>
+                  <div><dt>מטופלים / לקוחות</dt><dd>{quarter.patientCount}</dd></div>
+                  <div><dt>תגמול על מטופלים / לקוחות</dt><dd>{money(quarter.patientReward)}</dd></div>
                   <div><dt>בונוס חודשי</dt><dd>{quarter.monthlyBonusCount} × {money(config.monthlyBonusReward)}</dd></div>
                   <div><dt>ימי היעדרות</dt><dd>{quarter.daysOff}</dd></div>
                 </dl>
