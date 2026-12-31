@@ -20,7 +20,7 @@ ANON_KEY = ('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZi
 
 def check(name, url):
     last = 'request failed'
-    for attempt in range(2):
+    for attempt in range(4):
         started = time.monotonic()
         try:
             headers = {'User-Agent': 'Timey-Uptime-Monitor/1.0'}
@@ -35,8 +35,8 @@ def check(name, url):
             last = f'HTTP {status}, {elapsed}ms'
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last = 'timeout' if isinstance(exc, TimeoutError) else 'network/HTTP error'
-        if attempt == 0:
-            time.sleep(2)
+        if attempt < 3:
+            time.sleep(20)
     return {'name': name, 'ok': False, 'detail': last}
 
 
@@ -64,7 +64,7 @@ if failures:
             'from': 'Timey Monitor <onboarding@resend.dev>',
             'to': [recipient],
             'subject': 'Timey uptime check failed',
-            'text': f'Timey endpoint checks failed after one retry:\n\n{lines}\n\nWorkflow: {run_url}',
+            'text': f'Timey endpoint checks failed after 3 retries over about a minute:\n\n{lines}\n\nWorkflow: {run_url}',
         }
         request = urllib.request.Request(
             'https://api.resend.com/emails', data=json.dumps(payload).encode(),
