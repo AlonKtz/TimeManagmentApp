@@ -3,8 +3,8 @@ const TABLE_COLUMNS = {
   profiles: new Set(['id', 'email', 'name', 'role', 'created_at', 'punch_state', 'job_percent', 'custom_daily_hours']),
   settings: new Set(['key', 'value', 'updated_at']),
   day_overrides: new Set(['date', 'hours', 'note', 'type', 'disabled']),
-  hourly_configs: new Set(['user_id', 'shift_definitions', 'bonus_tiers', 'updated_at']),
-  hourly_shifts: new Set(['id', 'user_id', 'shift_date', 'shift_type', 'start_time', 'end_time', 'ends_next_day', 'duration_minutes', 'location', 'note', 'created_at']),
+  hourly_configs: new Set(['user_id', 'shift_definitions', 'service_types', 'patient_bonus_rules', 'monthly_goal_workdays', 'monthly_bonus_reward', 'bonus_tiers', 'updated_at']),
+  hourly_shifts: new Set(['id', 'user_id', 'shift_date', 'shift_type', 'service_type', 'start_time', 'end_time', 'ends_next_day', 'duration_minutes', 'workday_units', 'patient_count', 'patient_reward', 'location', 'note', 'created_at']),
 };
 
 // Readable columns and writable columns are separate on purpose. In

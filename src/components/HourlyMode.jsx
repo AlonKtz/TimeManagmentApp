@@ -4,6 +4,7 @@ import { ymd } from '../utils/date';
 import {
   DEFAULT_HOURLY_CONFIG,
   buildHourlyShift,
+  calculatePatientReward,
   getHourlyMonthSummary,
   minutesBetween,
   normalizeHourlyConfig,
@@ -29,10 +30,10 @@ export default function HourlyMode({ user }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [shiftDate, setShiftDate] = useState(ymd(new Date()));
   const [shiftType, setShiftType] = useState('morning');
+  const [serviceType, setServiceType] = useState('type1');
+  const [patientCount, setPatientCount] = useState('');
   const [location, setLocation] = useState('office');
   const [note, setNote] = useState('');
-  const [bonusHours, setBonusHours] = useState('');
-  const [bonusReward, setBonusReward] = useState('');
 
   const viewDate = useMemo(() => {
     const now = new Date();
@@ -80,10 +81,10 @@ export default function HourlyMode({ user }) {
   const expectedShiftHours = activeShifts.length
     ? activeShifts.reduce((sum, shift) => sum + minutesBetween(shift.start, shift.end) / 60, 0) / activeShifts.length
     : 8;
-  const summary = useMemo(() => getHourlyMonthSummary(shifts, config.bonusTiers, expectedShiftHours),
-    [shifts, config.bonusTiers, expectedShiftHours]);
-  const currentBonus = summary.nextBonus;
-  const progress = currentBonus ? Math.min(100, (summary.hours / currentBonus.hours) * 100) : summary.earnedBonus ? 100 : 0;
+  const summary = useMemo(() => getHourlyMonthSummary(
+    shifts, config.bonusTiers, expectedShiftHours, config.monthlyGoalWorkdays, config.monthlyBonusReward,
+  ), [shifts, config, expectedShiftHours]);
+  const progress = Math.min(100, (summary.workdayUnits / config.monthlyGoalWorkdays) * 100);
 
   const updateDefinition = (id, field, value) => {
     setConfig((current) => ({
@@ -92,22 +93,16 @@ export default function HourlyMode({ user }) {
     }));
   };
 
-  const addBonusTier = () => {
-    const hours = Number(bonusHours);
-    const reward = Number(bonusReward);
-    if (!(hours > 0 && hours <= 744) || !(reward >= 0 && reward <= 1000000)) {
-      setError('הזן יעד שעות חודשי ותגמול תקינים.');
-      return;
-    }
-    setError('');
-    setConfig((current) => ({
-      ...current,
-      bonusTiers: [...current.bonusTiers.filter((tier) => tier.hours !== hours), { id: crypto.randomUUID(), hours, reward }]
-        .sort((a, b) => a.hours - b.hours),
-    }));
-    setBonusHours('');
-    setBonusReward('');
-  };
+  const updateService = (id, label) => setConfig((current) => ({
+    ...current,
+    serviceTypes: current.serviceTypes.map((item) => item.id === id ? { ...item, label } : item),
+  }));
+
+  const updatePatientRule = (serviceTypeId, field, value) => setConfig((current) => ({
+    ...current,
+    patientBonusRules: current.patientBonusRules.map((rule) => rule.serviceType === serviceTypeId
+      ? { ...rule, [field]: value } : rule),
+  }));
 
   const saveConfig = async (event) => {
     event.preventDefault();
@@ -122,11 +117,22 @@ export default function HourlyMode({ user }) {
     setSavingConfig(true);
     setError('');
     try {
-      const normalized = normalizeHourlyConfig({ shift_definitions: config.shiftDefinitions, bonus_tiers: config.bonusTiers });
+      const normalized = normalizeHourlyConfig({
+        shift_definitions: config.shiftDefinitions,
+        bonus_tiers: [],
+        service_types: config.serviceTypes,
+        patient_bonus_rules: config.patientBonusRules,
+        monthly_goal_workdays: config.monthlyGoalWorkdays,
+        monthly_bonus_reward: config.monthlyBonusReward,
+      });
       await sb.upsert('hourly_configs', {
         user_id: user.id,
         shift_definitions: normalized.shiftDefinitions,
         bonus_tiers: normalized.bonusTiers,
+        service_types: normalized.serviceTypes,
+        patient_bonus_rules: normalized.patientBonusRules,
+        monthly_goal_workdays: normalized.monthlyGoalWorkdays,
+        monthly_bonus_reward: normalized.monthlyBonusReward,
         updated_at: new Date().toISOString(),
       }, 'user_id');
       setConfig(normalized);
@@ -151,10 +157,17 @@ export default function HourlyMode({ user }) {
     try {
       const row = buildHourlyShift({
         id: crypto.randomUUID(), userId: user.id, date: shiftDate,
-        shift: definition, location, note,
+        shift: definition, serviceType, patientCount: Number(patientCount) || 0,
+        patientReward: calculatePatientReward({
+          rule: config.patientBonusRules.find((rule) => rule.serviceType === serviceType),
+          shiftType, patientCount: Number(patientCount) || 0,
+          durationMinutes: minutesBetween(definition.start, definition.end),
+        }),
+        location, note,
       });
-      await sb.upsert('hourly_shifts', row, 'user_id,shift_date,shift_type');
+      await sb.upsert('hourly_shifts', row, 'user_id,shift_date,shift_type,service_type');
       setNote('');
+      setPatientCount('');
       setNotice('המשמרת נשמרה');
       await load();
     } catch (err) {
@@ -179,9 +192,10 @@ export default function HourlyMode({ user }) {
   };
 
   const shiftNames = Object.fromEntries(config.shiftDefinitions.map((shift) => [shift.id, shift.label]));
-  const estimateText = currentBonus
-    ? `כ־${summary.estimatedShifts} משמרות נוספות · עוד ${summary.remainingHours.toFixed(1)} שעות`
-    : summary.earnedBonus ? `הגעת לתגמול האחרון שהוגדר: ${money(summary.earnedBonus.reward)}` : 'הוסף יעד שעות חודשי כדי לעקוב אחרי התגמול';
+  const serviceNames = Object.fromEntries(config.serviceTypes.map((service) => [service.id, service.label]));
+  const remainingGoalText = summary.monthlyBonusEarned
+    ? 'הגעת ליעד החודשי'
+    : `נותרו ${summary.remainingWorkdayUnits.toFixed(1)} ימי עבודה · כ־${summary.estimatedGoalShifts} משמרות`;
 
   return (
     <div className="hourly-mode" dir="rtl">
@@ -212,26 +226,26 @@ export default function HourlyMode({ user }) {
         <>
           <section className="hourly-stats">
             <article className="hourly-stat hourly-stat-primary">
-              <span>משמרות החודש</span>
-              <strong>{summary.count}</strong>
-              <small>משמרות שהושלמו</small>
+              <span>ימי עבודה משוקללים</span>
+              <strong>{summary.workdayUnits.toFixed(1)} / {config.monthlyGoalWorkdays}</strong>
+              <small>{summary.count} משמרות · משמרת 12 שעות = 1.5 ימים</small>
             </article>
             <article className="hourly-stat">
-              <span>סה״כ שעות</span>
-              <strong>{summary.hours.toFixed(1)}</strong>
-              <small>סיכום משני לחודש</small>
+              <span>מטופלות החודש</span>
+              <strong>{summary.patientCount}</strong>
+              <small>תגמול מטופלות: {money(summary.patientReward)}</small>
             </article>
             <article className="hourly-stat hourly-stat-bonus">
-              <span>{currentBonus ? 'הבונוס הבא' : summary.earnedBonus ? 'הבונוס האחרון' : 'יעד תגמול'}</span>
-              <strong>{currentBonus ? money(currentBonus.reward) : summary.earnedBonus ? money(summary.earnedBonus.reward) : '—'}</strong>
-              <small>{estimateText}</small>
+              <span>בונוס חודשי</span>
+              <strong>{summary.monthlyBonusEarned ? 'הושג · ' : ''}{money(config.monthlyBonusReward)}</strong>
+              <small>{remainingGoalText}</small>
             </article>
           </section>
 
-          {currentBonus && <section className="hourly-progress" aria-label="התקדמות ליעד הבונוס">
-            <div className="hourly-progress-copy"><span>{summary.hours.toFixed(1)} / {currentBonus.hours} שעות</span><b>{Math.round(progress)}%</b></div>
+          <section className="hourly-progress" aria-label="התקדמות ליעד הבונוס">
+            <div className="hourly-progress-copy"><span>{summary.workdayUnits.toFixed(1)} / {config.monthlyGoalWorkdays} ימי עבודה משוקללים</span><b>{Math.round(progress)}%</b></div>
             <div className="hourly-progress-track"><div style={{ width: `${progress}%` }} /></div>
-          </section>}
+          </section>
 
           <section className="hourly-card">
             <div className="hourly-section-heading">
@@ -242,6 +256,10 @@ export default function HourlyMode({ user }) {
               <label>משמרת<select value={shiftType} onChange={(event) => setShiftType(event.target.value)}>
                 {activeShifts.map((shift) => <option key={shift.id} value={shift.id}>{shift.label} · {shift.start}–{shift.end}</option>)}
               </select></label>
+              <label>סוג בדיקה<select value={serviceType} onChange={(event) => setServiceType(event.target.value)}>
+                {config.serviceTypes.map((service) => <option key={service.id} value={service.id}>{service.label}</option>)}
+              </select></label>
+              <label>מספר מטופלות<input type="number" min="0" max="500" step="1" value={patientCount} onChange={(event) => setPatientCount(event.target.value)} placeholder="0" /></label>
               <label>מיקום<select value={location} onChange={(event) => setLocation(event.target.value)}><option value="office">משרד</option><option value="home">בית</option></select></label>
               <label className="hourly-note-field">הערה<input maxLength={300} value={note} onChange={(event) => setNote(event.target.value)} placeholder="אופציונלי" /></label>
               <button className="hourly-primary-button" disabled={savingShift} type="submit">{savingShift ? 'שומר…' : 'הוסף משמרת'}</button>
@@ -261,15 +279,27 @@ export default function HourlyMode({ user }) {
                   <small>{shift.end <= shift.start ? 'מסתיימת ביום הבא' : `${(minutesBetween(shift.start, shift.end) / 60).toFixed(1)} שעות`}</small>
                 </div>)}
               </div>
-              <h3 className="hourly-bonus-heading">תגמולים לפי שעות חודשיות</h3>
-              {config.bonusTiers.length ? <ul className="hourly-bonus-list">{config.bonusTiers.map((tier) => <li key={tier.id}>
-                <span>{tier.hours} שעות בחודש</span><strong>{money(tier.reward)}</strong>
-                <button type="button" onClick={() => setConfig((current) => ({ ...current, bonusTiers: current.bonusTiers.filter((item) => item.id !== tier.id) }))} aria-label={`הסר תגמול ${tier.hours} שעות`}>×</button>
-              </li>)}</ul> : <p className="hourly-empty">עוד לא הוגדרו תגמולים.</p>}
+              <h3 className="hourly-bonus-heading">סוגי בדיקות ותגמול למטופלת</h3>
+              <div className="hourly-service-list">
+                {config.serviceTypes.map((service) => {
+                  const rule = config.patientBonusRules.find((item) => item.serviceType === service.id);
+                  return <div className="hourly-service-rule" key={service.id}>
+                    <label>שם סוג {service.id === 'type1' ? '1' : '2'}<input maxLength={24} value={service.label} onChange={(event) => updateService(service.id, event.target.value)} /></label>
+                    <label>₪ למטופלת<input type="number" min="0" max="10000" value={rule?.ratePerPatient ?? 0} onChange={(event) => updatePatientRule(service.id, 'ratePerPatient', Number(event.target.value))} /></label>
+                    <label>סף מטופלות לשעה<input type="number" min="0" max="60" value={rule?.minimumPatientsPerHour ?? 0} onChange={(event) => updatePatientRule(service.id, 'minimumPatientsPerHour', Number(event.target.value))} /></label>
+                    <fieldset><legend>משמרות מזכות</legend>{config.shiftDefinitions.map((shift) => <label className="hourly-rule-shift" key={shift.id}>
+                      <input type="checkbox" checked={rule?.shiftTypes.includes(shift.id) || false} onChange={(event) => updatePatientRule(service.id, 'shiftTypes', event.target.checked
+                        ? [...new Set([...(rule?.shiftTypes || []), shift.id])]
+                        : (rule?.shiftTypes || []).filter((id) => id !== shift.id))} />{shift.label}
+                    </label>)}</fieldset>
+                  </div>;
+                })}
+              </div>
+              <h3 className="hourly-bonus-heading">יעד חודשי</h3>
               <div className="hourly-add-tier">
-                <label>יעד שעות לחודש<input type="number" min="1" max="744" step="1" value={bonusHours} onChange={(event) => setBonusHours(event.target.value)} placeholder="למשל 160" /></label>
-                <label>תגמול בש״ח<input type="number" min="0" max="1000000" step="1" value={bonusReward} onChange={(event) => setBonusReward(event.target.value)} placeholder="למשל 500" /></label>
-                <button type="button" className="hourly-quiet-button" onClick={addBonusTier}>הוסף מדרגת תגמול</button>
+                <label>ימי עבודה משוקללים<input type="number" min="1" max="31" step="0.5" value={config.monthlyGoalWorkdays} onChange={(event) => setConfig((current) => ({ ...current, monthlyGoalWorkdays: Number(event.target.value) }))} /></label>
+                <label>בונוס בש״ח<input type="number" min="0" max="1000000" step="100" value={config.monthlyBonusReward} onChange={(event) => setConfig((current) => ({ ...current, monthlyBonusReward: Number(event.target.value) }))} /></label>
+                <p className="hourly-settings-help">משמרת של 8 שעות נחשבת יום עבודה אחד; 12 שעות נחשבות 1.5.</p>
               </div>
               <div className="hourly-settings-footer"><span>ההגדרות האלה שייכות לחשבון שלך בלבד.</span><button className="hourly-primary-button" disabled={savingConfig} type="submit">{savingConfig ? 'שומר…' : 'שמור הגדרות'}</button></div>
             </form>
@@ -279,7 +309,7 @@ export default function HourlyMode({ user }) {
             <div className="hourly-section-heading"><div><span className="hourly-eyebrow">THIS MONTH</span><h2>המשמרות שלי</h2></div><span className="hourly-count-pill">{summary.count} משמרות</span></div>
             {shifts.length ? <div className="hourly-shift-list">{shifts.map((shift) => <article className="hourly-shift-row" key={shift.id}>
               <div className="hourly-shift-date"><strong>{shift.shift_date.slice(8, 10)}</strong><span>{shift.shift_date.slice(5, 7)}</span></div>
-              <div className="hourly-shift-main"><strong>{shiftNames[shift.shift_type] || 'משמרת'}</strong><span>{timeText(shift.start_time)}–{timeText(shift.end_time)}{shift.ends_next_day ? ' · יום הבא' : ''}{shift.note ? ` · ${shift.note}` : ''}</span></div>
+              <div className="hourly-shift-main"><strong>{shiftNames[shift.shift_type] || 'משמרת'} · {serviceNames[shift.service_type] || 'סוג 1'}</strong><span>{timeText(shift.start_time)}–{timeText(shift.end_time)}{shift.ends_next_day ? ' · יום הבא' : ''} · {Number(shift.patient_count) || 0} מטופלות · {money(Number(shift.patient_reward) || 0)} תגמול{shift.note ? ` · ${shift.note}` : ''}</span></div>
               <span className="hourly-location">{shift.location === 'home' ? 'בית' : 'משרד'}</span>
               <strong className="hourly-shift-hours">{(shift.duration_minutes / 60).toFixed(1)} ש׳</strong>
               <button className="hourly-delete" type="button" onClick={() => removeShift(shift)} aria-label="מחק משמרת">×</button>

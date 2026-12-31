@@ -58,7 +58,12 @@ test('hourly tables allow only own supported columns and date queries', () => {
     order: 'shift_date.desc',
   }).includes('shift_date=gte.2026-12-01'), true);
   assert.doesNotThrow(() => validateBody('hourly_configs', {
-    user_id: userId, shift_definitions: [], bonus_tiers: [], updated_at: '2026-12-30T00:00:00.000Z',
+    user_id: userId, shift_definitions: [], service_types: [], patient_bonus_rules: [],
+    monthly_goal_workdays: 22, monthly_bonus_reward: 4000, bonus_tiers: [], updated_at: '2026-12-30T00:00:00.000Z',
+  }));
+  assert.doesNotThrow(() => validateBody('hourly_shifts', {
+    user_id: userId, shift_date: '2026-12-30', service_type: 'type1', workday_units: 1.5,
+    patient_count: 12, patient_reward: 240,
   }));
   assert.throws(() => validateBody('hourly_configs', { user_id: userId, role: 'admin' }), /body column/);
 });
