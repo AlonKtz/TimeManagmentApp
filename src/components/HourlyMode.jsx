@@ -206,7 +206,7 @@ export default function HourlyMode({ user }) {
           <p>סופרים משמרות. רואים שעות. יודעים כמה נשאר לבונוס.</p>
         </div>
         <button type="button" className="hourly-quiet-button" onClick={() => { setSettingsOpen((open) => !open); setError(''); }}>
-          {settingsOpen ? 'סגור הגדרות' : 'הגדר משמרות ותגמולים'}
+          {settingsOpen ? 'סגור הגדרות' : 'הגדר משמרות, סוגי בדיקה ותגמולים'}
         </button>
       </header>
 
@@ -279,7 +279,8 @@ export default function HourlyMode({ user }) {
                   <small>{shift.end <= shift.start ? 'מסתיימת ביום הבא' : `${(minutesBetween(shift.start, shift.end) / 60).toFixed(1)} שעות`}</small>
                 </div>)}
               </div>
-              <h3 className="hourly-bonus-heading">סוגי בדיקות ותגמול למטופלים / לקוחות</h3>
+              <h3 className="hourly-bonus-heading">סוגי בדיקה ותגמול למטופלים / לקוחות</h3>
+              <p className="hourly-settings-help">הגדר כאן את השמות של סוג 1 וסוג 2. השמות שתבחר יופיעו ברישום המשמרת ובסיכומים שלך.</p>
               <div className="hourly-service-list">
                 {config.serviceTypes.map((service) => {
                   const rule = config.patientBonusRules.find((item) => item.serviceType === service.id);

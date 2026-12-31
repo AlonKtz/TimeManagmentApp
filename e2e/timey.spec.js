@@ -69,6 +69,16 @@ test('work mode replaces monthly navigation while keeping hourly leave and summa
   await page.getByRole('button', { name: 'החשבון שלי' }).click();
   const mode = page.getByLabel('בחר את סוג ההעסקה');
   const originalMode = await mode.inputValue();
+  let originalServiceNames = null;
+
+  const setServiceNames = async (type1, type2) => {
+    const openSettings = page.getByRole('button', { name: 'הגדר משמרות, סוגי בדיקה ותגמולים' });
+    if (await openSettings.count()) await openSettings.click();
+    await page.getByLabel('שם סוג 1').fill(type1);
+    await page.getByLabel('שם סוג 2').fill(type2);
+    await page.getByRole('button', { name: 'שמור הגדרות' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'ההגדרות נשמרו' })).toBeVisible();
+  };
 
   try {
     await mode.selectOption('hourly');
@@ -79,11 +89,27 @@ test('work mode replaces monthly navigation while keeping hourly leave and summa
     await expect(page.getByRole('button', { name: 'היעדרויות' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'סיכום שעתי' })).toBeVisible();
 
+    await page.getByRole('button', { name: 'סקירה ומשמרות' }).click();
+    await page.getByRole('button', { name: 'הגדר משמרות, סוגי בדיקה ותגמולים' }).click();
+    originalServiceNames = [await page.getByLabel('שם סוג 1').inputValue(), await page.getByLabel('שם סוג 2').inputValue()];
+    await page.getByLabel('שם סוג 1').fill('QA MRI');
+    await page.getByLabel('שם סוג 2').fill('QA Mammography');
+    await page.getByRole('button', { name: 'שמור הגדרות' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'ההגדרות נשמרו' })).toBeVisible();
+    await expect(page.getByLabel('סוג בדיקה').locator('option')).toContainText(['QA MRI', 'QA Mammography']);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'סקירה ומשמרות' })).toBeVisible();
+    await expect(page.getByLabel('סוג בדיקה').locator('option')).toContainText(['QA MRI', 'QA Mammography']);
+
     await page.getByRole('button', { name: 'היעדרויות' }).click();
     await expect(page.getByText(/היעדרויות נשמרות בנפרד מהמשמרות/)).toBeVisible();
     await page.getByRole('button', { name: 'סיכום שעתי' }).click();
     await expect(page.locator('.topbar2-title')).toHaveText('סיכום שעתי');
   } finally {
+    if (originalServiceNames) {
+      await page.getByRole('button', { name: 'סקירה ומשמרות' }).click();
+      await setServiceNames(...originalServiceNames);
+    }
     await page.getByRole('button', { name: 'החשבון שלי' }).click();
     const accountMode = page.getByLabel('בחר את סוג ההעסקה');
     if (await accountMode.inputValue() !== originalMode) {
