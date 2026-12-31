@@ -145,7 +145,7 @@ export default function AccountSettings({ user, auth, settings, activePunch = nu
         <label className="field-label" htmlFor="work-mode">בחר את סוג ההעסקה</label>
         <select id="work-mode" value={workMode} onChange={(event) => { setWorkMode(event.target.value); setWorkModeFlash(''); }} disabled={savingWorkMode || !!activePunch}>
           <option value="monthly">עובד חודשי — יעד שעות ונוכחות</option>
-          <option value="hourly">עובד שעתי — משמרות, מטופלות ותגמולים</option>
+          <option value="hourly">עובד שעתי — משמרות, מטופלים / לקוחות ותגמולים</option>
         </select>
         <div style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: 8, marginBottom: 12 }}>
           הבחירה משנה את מסך הבית ואת תפריט העבודה. רישומים קיימים נשמרים. היעדרויות וסיכומים נשארים זמינים בשני המצבים.

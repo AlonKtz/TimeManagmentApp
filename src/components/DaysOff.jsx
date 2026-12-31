@@ -127,7 +127,7 @@ export default function DaysOff({ userId, daysOff, setDaysOff, jobPercent, setti
           )}
           <div style={{ color: 'var(--text-muted)', fontSize: 13, marginBottom: 12 }}>
             {workMode === 'hourly'
-              ? 'היעדרויות נשמרות בנפרד מהמשמרות ואינן נספרות כמשמרת או כתגמול מטופלות.'
+              ? 'היעדרויות נשמרות בנפרד מהמשמרות ואינן נספרות כמשמרות או כמזכות בתגמול.'
               : 'כל היעדרות נספרת כשעות תקן ליום ההוא — כמו משמרת מלאה. הסוג משמש לתיוג בלבד.'}
           </div>
           <form onSubmit={addLeave}>
