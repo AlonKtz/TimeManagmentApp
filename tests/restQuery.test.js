@@ -51,3 +51,14 @@ test('delete-in protects ID and date list filters', () => {
   assert.throws(() => validateDeleteList('day_overrides', 'date', ['2026-10-08),or(true,true']), /date/);
   assert.throws(() => buildSelectQuery('time_entries', { id: { eq: 'x) or id.eq.anything' } }), /entry ID/);
 });
+
+test('hourly tables allow only own supported columns and date queries', () => {
+  assert.equal(buildSelectQuery('hourly_shifts', {
+    user_id: { eq: userId }, shift_date: [{ gte: '2026-12-01' }, { lte: '2026-12-31' }],
+    order: 'shift_date.desc',
+  }).includes('shift_date=gte.2026-12-01'), true);
+  assert.doesNotThrow(() => validateBody('hourly_configs', {
+    user_id: userId, shift_definitions: [], bonus_tiers: [], updated_at: '2026-12-30T00:00:00.000Z',
+  }));
+  assert.throws(() => validateBody('hourly_configs', { user_id: userId, role: 'admin' }), /body column/);
+});

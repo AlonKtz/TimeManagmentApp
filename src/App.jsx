@@ -20,6 +20,7 @@ const AdminSettings = lazy(() => import('./components/AdminSettings'));
 const AccountSettings = lazy(() => import('./components/AccountSettings'));
 const DaysOff = lazy(() => import('./components/DaysOff'));
 const QuarterlyView = lazy(() => import('./components/QuarterlyView'));
+const HourlyMode = lazy(() => import('./components/HourlyMode'));
 
 // Convert DB time_entries row → app entry format
 function normalizeEntry(r) {
@@ -536,6 +537,7 @@ export default function App() {
                   daysOff={userDaysOff}
                 />
               )}
+              {tab === 'hourly' && <HourlyMode user={user} />}
               {tab === 'entries' && (
                 <EntriesTab
                   user={user}

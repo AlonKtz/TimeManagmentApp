@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import {
   IGrid, IList, IPalmtree, IChart, IUser, ISettings,
-  IChevronL, IChevronR, ISun, IMoon, ILogout, IMenu, IX, IRefresh, IShare, IAddHome,
+  IChevronL, IChevronR, ISun, IMoon, ILogout, IMenu, IX, IRefresh, IShare, IAddHome, IClock,
 } from './icons';
 import { useInstallPrompt } from '../hooks/useInstallPrompt';
 import { APP_VERSION } from '../constants';
@@ -74,6 +74,7 @@ export default function Sidebar({ tab, setTab, user, onLogout, working, pendingC
 
   const nav = [
     { id: 'dashboard', label: 'מסך ראשי',     Icon: IGrid },
+    { id: 'hourly',    label: 'מצב שעתי',     Icon: IClock },
     { id: 'entries',   label: 'השעות שלי',    Icon: IList },
     { id: 'daysoff',   label: 'היעדרויות',    Icon: IPalmtree },
     { id: 'quarterly', label: 'סיכום רבעוני', Icon: IChart },
