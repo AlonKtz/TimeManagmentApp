@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildHourlyShift, getHourlyMonthSummary, minutesBetween, normalizeHourlyConfig } from '../src/utils/hourlyMode.js';
+import { buildHourlyShift, calculatePatientReward, getHourlyMonthSummary, minutesBetween, normalizeHourlyConfig } from '../src/utils/hourlyMode.js';
 
 test('calculates day and overnight shift lengths', () => {
   assert.equal(minutesBetween('07:00', '15:00'), 480);
@@ -56,4 +56,38 @@ test('marks the highest reached bonus and has a safe no-history estimate', () =>
   const empty = getHourlyMonthSummary([], [{ hours: 16, reward: 100 }]);
   assert.equal(empty.estimatedShifts, 2);
   assert.equal(getHourlyMonthSummary([], [{ hours: 18, reward: 100 }], 9).estimatedShifts, 2);
+});
+
+test('calculates MRI evening and night pay, and mammography threshold by shift hours', () => {
+  const mri = { shiftTypes: ['evening', 'night'], ratePerPatient: 20, minimumPatientsPerHour: 0 };
+  const mammography = { shiftTypes: ['morning', 'evening', 'night'], ratePerPatient: 15, minimumPatientsPerHour: 5 };
+  assert.equal(calculatePatientReward({ rule: mri, shiftType: 'evening', patientCount: 12, durationMinutes: 720 }), 240);
+  assert.equal(calculatePatientReward({ rule: mri, shiftType: 'morning', patientCount: 12, durationMinutes: 720 }), 0);
+  assert.equal(calculatePatientReward({ rule: mammography, shiftType: 'morning', patientCount: 39, durationMinutes: 480 }), 0);
+  assert.equal(calculatePatientReward({ rule: mammography, shiftType: 'morning', patientCount: 40, durationMinutes: 480 }), 600);
+  assert.equal(calculatePatientReward({ rule: mammography, shiftType: 'night', patientCount: 60, durationMinutes: 720 }), 900);
+});
+
+test('tracks 12-hour shifts as 1.5 workdays and awards monthly bonus at 22 units', () => {
+  const summary = getHourlyMonthSummary([
+    { duration_minutes: 720, workday_units: 1.5, patient_count: 30, patient_reward: 600 },
+    ...Array.from({ length: 13 }, () => ({ duration_minutes: 480, workday_units: 1, patient_count: 0, patient_reward: 0 })),
+    ...Array.from({ length: 7 }, () => ({ duration_minutes: 720, workday_units: 1.5, patient_count: 0, patient_reward: 0 })),
+  ], [], 8, 22, 4000);
+  assert.equal(summary.workdayUnits, 25);
+  assert.equal(summary.monthlyBonusEarned, true);
+  assert.equal(summary.monthlyBonusReward, 4000);
+  assert.equal(summary.patientCount, 30);
+  assert.equal(summary.patientReward, 600);
+});
+
+test('normalizes custom service labels and monthly goal settings', () => {
+  const config = normalizeHourlyConfig({
+    service_types: [{ id: 'type1', label: 'MRI' }, { id: 'type2', label: 'ממוגרפיה' }],
+    monthly_goal_workdays: 22,
+    monthly_bonus_reward: 4000,
+  });
+  assert.deepEqual(config.serviceTypes.map((service) => service.label), ['MRI', 'ממוגרפיה']);
+  assert.equal(config.monthlyGoalWorkdays, 22);
+  assert.equal(config.monthlyBonusReward, 4000);
 });

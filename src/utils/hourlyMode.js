@@ -6,6 +6,16 @@ export const DEFAULT_SHIFT_DEFINITIONS = [
 
 export const DEFAULT_HOURLY_CONFIG = {
   shiftDefinitions: DEFAULT_SHIFT_DEFINITIONS,
+  serviceTypes: [
+    { id: 'type1', label: 'סוג 1' },
+    { id: 'type2', label: 'סוג 2' },
+  ],
+  patientBonusRules: [
+    { serviceType: 'type1', shiftTypes: ['evening', 'night'], ratePerPatient: 20, minimumPatientsPerHour: 0 },
+    { serviceType: 'type2', shiftTypes: ['morning', 'evening', 'night'], ratePerPatient: 15, minimumPatientsPerHour: 5 },
+  ],
+  monthlyGoalWorkdays: 22,
+  monthlyBonusReward: 4000,
   bonusTiers: [],
 };
 
@@ -42,10 +52,31 @@ export function normalizeHourlyConfig(row) {
       reward: Math.max(0, Math.min(1000000, Number(tier.reward) || 0)),
     }))
     .sort((a, b) => a.hours - b.hours);
-  return { shiftDefinitions, bonusTiers };
+  const serviceTypesRaw = Array.isArray(row?.service_types) ? row.service_types : DEFAULT_HOURLY_CONFIG.serviceTypes;
+  const serviceTypes = DEFAULT_HOURLY_CONFIG.serviceTypes.map((fallback) => {
+    const serviceType = serviceTypesRaw.find((item) => item.id === fallback.id) || fallback;
+    return { id: fallback.id, label: String(serviceType.label || fallback.label).trim().slice(0, 24) || fallback.label };
+  });
+  const rulesRaw = Array.isArray(row?.patient_bonus_rules) ? row.patient_bonus_rules : DEFAULT_HOURLY_CONFIG.patientBonusRules;
+  const patientBonusRules = DEFAULT_HOURLY_CONFIG.patientBonusRules.map((fallback) => {
+    const rule = rulesRaw.find((item) => item.serviceType === fallback.serviceType) || fallback;
+    return {
+      serviceType: fallback.serviceType,
+      shiftTypes: Array.isArray(rule.shiftTypes)
+        ? rule.shiftTypes.filter((type) => ['morning', 'evening', 'night'].includes(type))
+        : fallback.shiftTypes,
+      ratePerPatient: Math.max(0, Math.min(10000, Number(rule.ratePerPatient) || 0)),
+      minimumPatientsPerHour: Math.max(0, Math.min(60, Number(rule.minimumPatientsPerHour) || 0)),
+    };
+  });
+  const goalValue = Number(row?.monthly_goal_workdays);
+  const monthlyGoalWorkdays = Math.max(1, Math.min(31, Number.isFinite(goalValue) && goalValue > 0 ? goalValue : 22));
+  const rewardValue = Number(row?.monthly_bonus_reward);
+  const monthlyBonusReward = Math.max(0, Math.min(1000000, Number.isFinite(rewardValue) ? rewardValue : 4000));
+  return { shiftDefinitions, serviceTypes, patientBonusRules, monthlyGoalWorkdays, monthlyBonusReward, bonusTiers };
 }
 
-export function getHourlyMonthSummary(shifts, bonusTiers, fallbackShiftHours = 8) {
+export function getHourlyMonthSummary(shifts, bonusTiers, fallbackShiftHours = 8, monthlyGoalWorkdays = 22, monthlyBonusReward = 4000) {
   const count = shifts.length;
   const minutes = shifts.reduce((total, shift) => total + (Number(shift.duration_minutes) || 0), 0);
   const hours = minutes / 60;
@@ -55,13 +86,32 @@ export function getHourlyMonthSummary(shifts, bonusTiers, fallbackShiftHours = 8
   const expectedShiftHours = shifts.length ? averageShiftHours : fallbackShiftHours;
   const remainingHours = nextBonus ? Math.max(0, nextBonus.hours - hours) : 0;
   const estimatedShifts = nextBonus ? Math.ceil(remainingHours / Math.max(0.25, expectedShiftHours)) : 0;
-  return { count, minutes, hours, nextBonus, earnedBonus, remainingHours, estimatedShifts };
+  const workdayUnits = shifts.reduce((total, shift) => total + (Number(shift.workday_units) || (Number(shift.duration_minutes) || 0) / 480), 0);
+  const patientCount = shifts.reduce((total, shift) => total + (Number(shift.patient_count) || 0), 0);
+  const patientReward = shifts.reduce((total, shift) => total + (Number(shift.patient_reward) || 0), 0);
+  const remainingWorkdayUnits = Math.max(0, monthlyGoalWorkdays - workdayUnits);
+  const averageWorkdayUnits = count ? workdayUnits / count : fallbackShiftHours / 8;
+  const estimatedGoalShifts = remainingWorkdayUnits ? Math.ceil(remainingWorkdayUnits / Math.max(0.1, averageWorkdayUnits)) : 0;
+  const monthlyBonusEarned = workdayUnits >= monthlyGoalWorkdays;
+  return {
+    count, minutes, hours, nextBonus, earnedBonus, remainingHours, estimatedShifts,
+    workdayUnits, patientCount, patientReward, remainingWorkdayUnits, estimatedGoalShifts,
+    monthlyGoalWorkdays, monthlyBonusReward, monthlyBonusEarned,
+  };
 }
 
-export function buildHourlyShift({ id, userId, date, shift, location, note, createdAt = new Date().toISOString() }) {
+export function calculatePatientReward({ rule, shiftType, patientCount, durationMinutes }) {
+  if (!rule || !rule.shiftTypes.includes(shiftType) || patientCount <= 0 || durationMinutes <= 0) return 0;
+  const patientsPerHour = patientCount / (durationMinutes / 60);
+  return patientsPerHour >= rule.minimumPatientsPerHour ? patientCount * rule.ratePerPatient : 0;
+}
+
+export function buildHourlyShift({ id, userId, date, shift, serviceType = 'type1', patientCount = 0, patientReward = 0, location, note, createdAt = new Date().toISOString() }) {
   const durationMinutes = minutesBetween(shift.start, shift.end);
   if (!durationMinutes) throw new TypeError('שעות המשמרת לא תקינות');
   if (!['office', 'home'].includes(location)) throw new TypeError('מיקום המשמרת לא תקין');
+  if (!['type1', 'type2'].includes(serviceType)) throw new TypeError('סוג הבדיקה לא תקין');
+  if (!Number.isInteger(patientCount) || patientCount < 0 || patientCount > 500) throw new TypeError('מספר הנבדקים לא תקין');
   const parsedDate = new Date(`${date}T00:00:00.000Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
     throw new TypeError('תאריך המשמרת לא תקין');
@@ -74,10 +124,14 @@ export function buildHourlyShift({ id, userId, date, shift, location, note, crea
     user_id: userId,
     shift_date: date,
     shift_type: shift.id,
+    service_type: serviceType,
     start_time: shift.start,
     end_time: shift.end,
     ends_next_day: shift.end <= shift.start,
     duration_minutes: durationMinutes,
+    workday_units: Math.round((durationMinutes / 480) * 100) / 100,
+    patient_count: patientCount,
+    patient_reward: Math.max(0, Math.round(Number(patientReward) * 100) / 100),
     location,
     note: String(note || '').trim().slice(0, 300),
     created_at: createdAt,
