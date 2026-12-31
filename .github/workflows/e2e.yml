@@ -15,7 +15,7 @@ jobs:
     env:
       E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
       E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
-      E2E_BASE_URL: ${{ vars.E2E_BASE_URL }}
+      E2E_BASE_URL: http://127.0.0.1:4173/TimeManagmentApp/
     steps:
       - uses: actions/checkout@v4
       - name: Skip when test-user secrets are not configured
@@ -31,11 +31,23 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         with:
           node-version: 20
-      - name: Install Playwright
+      - name: Install app and Playwright dependencies
         if: steps.gate.outputs.run == 'true'
         run: |
+          npm ci
           npm install --no-save @playwright/test
           npx playwright install --with-deps chromium
+      - name: Build and serve this PR
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          npm run build
+          npm run preview -- --host 127.0.0.1 --port 4173 > /tmp/timey-preview.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS "$E2E_BASE_URL" > /dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/timey-preview.log
+          exit 1
       - name: Run E2E
         if: steps.gate.outputs.run == 'true'
         run: npx playwright test

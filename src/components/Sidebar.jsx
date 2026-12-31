@@ -71,14 +71,19 @@ export default function Sidebar({ tab, setTab, user, onLogout, working, pendingC
   };
 
   const isAdmin = user?.role === 'admin';
+  const isHourly = user?.workMode === 'hourly';
 
-  const nav = [
-    { id: 'dashboard', label: 'מסך ראשי',     Icon: IGrid },
-    { id: 'hourly',    label: 'מצב שעתי',     Icon: IClock },
-    { id: 'entries',   label: 'השעות שלי',    Icon: IList },
-    { id: 'daysoff',   label: 'היעדרויות',    Icon: IPalmtree },
-    { id: 'quarterly', label: 'סיכום רבעוני', Icon: IChart },
-    { id: 'account',   label: 'החשבון שלי',   Icon: IUser },
+  const nav = isHourly ? [
+    { id: 'dashboard', label: 'סקירה ומשמרות', Icon: IClock },
+    { id: 'daysoff',   label: 'היעדרויות',     Icon: IPalmtree },
+    { id: 'quarterly', label: 'סיכום שעתי',    Icon: IChart },
+    { id: 'account',   label: 'החשבון שלי',    Icon: IUser },
+  ] : [
+    { id: 'dashboard', label: 'מסך ראשי',      Icon: IGrid },
+    { id: 'entries',   label: 'השעות שלי',     Icon: IList },
+    { id: 'daysoff',   label: 'היעדרויות',     Icon: IPalmtree },
+    { id: 'quarterly', label: 'סיכום רבעוני',  Icon: IChart },
+    { id: 'account',   label: 'החשבון שלי',    Icon: IUser },
   ];
   if (isAdmin) {
     nav.push({

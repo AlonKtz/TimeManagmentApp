@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildHourlyShift, calculatePatientReward, getHourlyMonthSummary, minutesBetween, normalizeHourlyConfig } from '../src/utils/hourlyMode.js';
+import { buildHourlyShift, calculatePatientReward, getHourlyMonthSummary, getHourlyQuarterSummaries, minutesBetween, normalizeHourlyConfig } from '../src/utils/hourlyMode.js';
 
 test('calculates day and overnight shift lengths', () => {
   assert.equal(minutesBetween('07:00', '15:00'), 480);
@@ -90,4 +90,21 @@ test('normalizes custom service labels and monthly goal settings', () => {
   assert.deepEqual(config.serviceTypes.map((service) => service.label), ['MRI', 'ממוגרפיה']);
   assert.equal(config.monthlyGoalWorkdays, 22);
   assert.equal(config.monthlyBonusReward, 4000);
+});
+
+test('quarterly hourly summary separates worked units, patient pay, monthly bonuses, and leave', () => {
+  const quarters = getHourlyQuarterSummaries([
+    { shift_date: '2026-01-08', duration_minutes: 720, workday_units: 1.5, patient_count: 12, patient_reward: 240 },
+    ...Array.from({ length: 21 }, (_, index) => ({
+      shift_date: `2026-01-${String(index + 1).padStart(2, '0')}`,
+      duration_minutes: 480, workday_units: 1, patient_count: 0, patient_reward: 0,
+    })),
+  ], 2026, 22, 4000, [{ date: '2026-01-12', kind: 'vacation' }]);
+  assert.equal(quarters[0].count, 22);
+  assert.equal(quarters[0].workdayUnits, 22.5);
+  assert.equal(quarters[0].patientCount, 12);
+  assert.equal(quarters[0].monthlyBonusCount, 1);
+  assert.equal(quarters[0].monthlyBonusReward, 4000);
+  assert.equal(quarters[0].daysOff, 1);
+  assert.equal(quarters[1].count, 0);
 });

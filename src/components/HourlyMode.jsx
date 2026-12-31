@@ -227,7 +227,7 @@ export default function HourlyMode({ user }) {
           <section className="hourly-stats">
             <article className="hourly-stat hourly-stat-primary">
               <span>ימי עבודה משוקללים</span>
-              <strong>{summary.workdayUnits.toFixed(1)} / {config.monthlyGoalWorkdays}</strong>
+              <strong dir="ltr">{summary.workdayUnits.toFixed(1)} / {config.monthlyGoalWorkdays}</strong>
               <small>{summary.count} משמרות · משמרת 12 שעות = 1.5 ימים</small>
             </article>
             <article className="hourly-stat">
@@ -243,7 +243,7 @@ export default function HourlyMode({ user }) {
           </section>
 
           <section className="hourly-progress" aria-label="התקדמות ליעד הבונוס">
-            <div className="hourly-progress-copy"><span>{summary.workdayUnits.toFixed(1)} / {config.monthlyGoalWorkdays} ימי עבודה משוקללים</span><b>{Math.round(progress)}%</b></div>
+            <div className="hourly-progress-copy"><span><bdi dir="ltr">{summary.workdayUnits.toFixed(1)} / {config.monthlyGoalWorkdays}</bdi> ימי עבודה משוקללים</span><b>{Math.round(progress)}%</b></div>
             <div className="hourly-progress-track"><div style={{ width: `${progress}%` }} /></div>
           </section>
 
